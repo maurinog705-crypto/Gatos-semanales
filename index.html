@@ -995,7 +995,7 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
     const I=DATA.importados=DATA.importados||{}; let n=0;
     for(const r of rows){
       if(!r.id||I[r.id]||!(r.monto>0)||!r.fecha||r.fecha<DESDE) continue;
-      if(Object.values(I).some(y=>!y._del&&y.origen===r.origen&&y.fecha===r.fecha&&Math.abs(y.monto-r.monto)<0.01)) continue;
+      if(Object.values(I).some(y=>!y._del&&y.estado!=='ign'&&y.origen===r.origen&&y.fecha===r.fecha&&Math.abs(y.monto-r.monto)<0.01)) continue;
       I[r.id]={origen:r.origen,fecha:r.fecha,detalle:r.detalle||'',monto:r.monto,estado:'pend',_t:Date.now()}; n++;
     }
     if(n) persist(); return n;
@@ -1005,7 +1005,7 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
     try{
       const r=await fetch('api/mp',{cache:'no-store'}); if(!r.ok) return;
       const j=await r.json();
-      if(j.movs){ const n=importar(j.movs.map(m=>Object.assign({},m,{origen:'mp',id:'mp-'+m.id}))); if(n) setStatus(n+' nuevos de MP'); }
+      if(j.movs){ const n=importar(j.movs.map(m=>Object.assign({},m,{origen:'mp',id:'mp2-'+m.id}))); if(n) setStatus(n+' nuevos de MP'); }
       if(j.pendiente && !mpRetry){ mpRetry=true; setTimeout(traerMP,90000); }
     }catch(e){}
   }
