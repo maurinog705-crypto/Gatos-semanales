@@ -60,7 +60,7 @@ module.exports = async (req, res) => {
         body: JSON.stringify({
           file_name_prefix: 'mi-semana', display_timezone: 'GMT-03', report_translation: 'en', separator: ';',
           include_withdrawal_at_end: false, execute_after_withdrawal: false,
-          columns: COLS.map(key => ({ key })), frequency: { type: 'daily', value: 1, hour: 0 },
+          columns: COLS.map(key => ({ key })), frequency: { type: 'monthly', value: 1, hour: 0 },
         }),
       });
       if (!r.ok) return res.status(502).json({ error: 'config', status: r.status, detail: (await r.text()).slice(0, 300) });
