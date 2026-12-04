@@ -152,6 +152,12 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
 .saldos-r{text-align:right;padding-left:16px;border-left:1px solid var(--line);align-self:stretch;display:flex;flex-direction:column;justify-content:center}
 .saldos-r .big{color:var(--fg)}
 @media (max-width:480px){.big{font-size:1.8rem}.saldos-r .big{font-size:1.4rem}}
+.fsub{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.fsub div{border:1px solid var(--line);border-radius:10px;padding:8px 12px;display:grid;gap:2px}
+.fsub span{font-size:.78rem;color:var(--muted)}
+.fsub b{font-family:var(--mono);font-weight:500;font-size:1.05rem}
+@media (max-width:480px){.fsub div{padding:6px 8px}.fsub b{font-size:.9rem}.fsub span{font-size:.7rem}}
+.fsub .ok b{color:var(--accent)}
 .sub-box{border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;gap:4px}
 .sb-head{display:flex;justify-content:space-between;font-weight:600}
 .sb-head .n{font-family:var(--mono);font-variant-numeric:tabular-nums}
@@ -317,6 +323,7 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
     <div>
       <div class="eyebrow">Falta apartar</div>
       <div class="big" id="fFalta">$0</div>
+      <div class="fsub" id="fSub"></div>
     </div>
     <div class="tablewrap"><table>
       <thead><tr><th>Gasto</th><th class="n">Monto</th><th>Apartado</th><th></th></tr></thead>
@@ -593,11 +600,11 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
   }
   async function saveFijos(){ try{ await db.doc('config/'+fijosKey).set({ok:fijosOk,off:fijosOff}); }catch(err){ setStatus('No se pudo guardar. Probá de nuevo.',true); } }
   function drawFijos(){
-    const tb=$('fRows'); tb.textContent=''; let falta=0, t=0, nOff=0;
+    const tb=$('fRows'); tb.textContent=''; let falta=0, t=0, nOff=0; const subs=[];
     for(const [g,all] of FIJOS){
       const items=all.filter(x=>!fijosOff[x[0]]); nOff+=all.length-items.length;
       if(!items.length) continue;
-      const tot=items.reduce((a,x)=>a+x[2],0); t+=tot;
+      const tot=items.reduce((a,x)=>a+x[2],0); t+=tot; subs.push([g,items.filter(x=>!fijosOk[x[0]]).reduce((a,x)=>a+x[2],0)]);
       const h=document.createElement('tr'); h.className='grp';
       h.innerHTML='<td>'+esc(g)+'</td><td class="n">'+fmt(tot)+'</td><td></td><td></td>'; tb.appendChild(h);
       for(const [id,n,v] of items){
@@ -614,6 +621,8 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
     if(nOff){ const r=document.createElement('tr'); r.innerHTML='<td colspan="4"><button class="btn" type="button">Volver a poner quitados ('+nOff+')</button></td>';
       r.querySelector('button').addEventListener('click',()=>{ fijosOff={}; drawFijos(); saveFijos(); }); tb.appendChild(r); }
     $('fFalta').textContent=fmt(falta);
+    const fs=$('fSub'); fs.textContent='';
+    for(const [g,v] of subs){ const d=document.createElement('div'); if(!v) d.className='ok'; d.innerHTML='<span>'+esc(g)+'</span><b>'+(v?fmt(v):'Listo ✓')+'</b>'; fs.appendChild(d); }
   }
 
   document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{
