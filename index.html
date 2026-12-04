@@ -122,6 +122,8 @@ tr.paid td{color:var(--muted)}
 tr.paid td.amt{text-decoration:line-through}
 td.chk{text-align:center}
 td.chk input{width:18px;height:18px;accent-color:var(--accent);cursor:pointer}
+tr.grp td{font-weight:600;background:var(--bg);font-size:.82rem}
+.fijos{display:grid;gap:10px}
 </style>
 </head>
 <body>
@@ -233,6 +235,20 @@ td.chk input{width:18px;height:18px;accent-color:var(--accent);cursor:pointer}
       </table></div>
     </section>
   </div>
+
+  <section class="panel fijos" aria-labelledby="h-fijos">
+    <div>
+      <h2 id="h-fijos">Gastos fijos de <span id="fMes"></span></h2>
+    </div>
+    <div>
+      <div class="eyebrow">Falta apartar</div>
+      <div class="big" id="fFalta">$0</div>
+    </div>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Gasto</th><th class="n">Monto</th><th>Apartado</th></tr></thead>
+      <tbody id="fRows"></tbody>
+    </table></div>
+  </section>
 
   <section class="stats" aria-labelledby="h-stats">
     <div class="stats-head">
@@ -382,6 +398,7 @@ td.chk input{width:18px;height:18px;accent-color:var(--accent);cursor:pointer}
     if(oldTot>0){ carry.hidden=false; carry.textContent='Incluye '+fmt(oldTot)+' de '+(nw===1?'1 semana anterior':nw+' semanas anteriores')+' (en naranja).'; }
     else carry.hidden=true;
     if(typeof renderStats==='function') renderStats();
+    renderFijos();
   }
 
   async function add(e){
@@ -446,6 +463,43 @@ td.chk input{width:18px;height:18px;accent-color:var(--accent);cursor:pointer}
   let scope='semana';
   const MESES=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
   const MESES_L=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+
+  // ---------- Gastos fijos del mes (checkbox "Apartado" per month in config/fijos-YYYY-MM) ----------
+  const FIJOS=[
+    ['Del sueldo',[['entreno','Planes de entrenamiento',85000],['iol','IOL (USD 100)',170000]]],
+    ['De la plata semanal',[['nafta','Nafta',120000],['subs','Suscripciones',12000],['pelu','Peluquería',15000]]],
+    ['Se los cobrás a papá',[['psico','Psicóloga',80000],['wifi','Wifi',35000],['gym','Gym (122.000 c/4 meses)',30500],['vacunas','Vacunas',83000],['prote','Proteína',84500]]]
+  ];
+  let fijosOk={}, fijosKey='', fijosUnsub=null;
+  function renderFijos(){
+    if(!db) return;
+    const mk='fijos-'+iso(cur).slice(0,7);
+    $('fMes').textContent=MESES_L[cur.getMonth()].toLowerCase();
+    if(db && mk!==fijosKey){ fijosKey=mk; db.doc('config/'+mk).onSnapshot(s=>{ if(fijosKey!==mk) return; fijosOk=(s.exists&&s.data().ok)||{}; drawFijos(); },()=>{}); }
+    drawFijos();
+  }
+  function drawFijos(){
+    const tb=$('fRows'); tb.textContent=''; let falta=0;
+    for(const [g,items] of FIJOS){
+      const tot=items.reduce((t,x)=>t+x[2],0);
+      const h=document.createElement('tr'); h.className='grp';
+      h.innerHTML='<td>'+esc(g)+'</td><td class="n">'+fmt(tot)+'</td><td></td>'; tb.appendChild(h);
+      for(const [id,n,v] of items){
+        const ok=!!fijosOk[id]; if(!ok) falta+=v;
+        const tr=document.createElement('tr'); if(ok) tr.className='paid';
+        tr.innerHTML='<td>'+esc(n)+'</td><td class="n amt">'+fmt(v)+'</td><td class="chk"><input type="checkbox" aria-label="Apartado"'+(ok?' checked':'')+'></td>';
+        tr.querySelector('input').addEventListener('change',async e=>{
+          const next=Object.assign({},fijosOk,{[id]:e.target.checked}); fijosOk=next; drawFijos();
+          try{ await db.doc('config/'+fijosKey).set({ok:next}); }catch(err){ setStatus('No se pudo guardar. Probá de nuevo.',true); }
+        });
+        tb.appendChild(tr);
+      }
+    }
+    const t=FIJOS.reduce((a,[,it])=>a+it.reduce((b,x)=>b+x[2],0),0);
+    const f=document.createElement('tr'); f.className='grp';
+    f.innerHTML='<td>Total</td><td class="n">'+fmt(t)+'</td><td></td>'; tb.appendChild(f);
+    $('fFalta').textContent=fmt(falta);
+  }
   document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{
     scope=b.dataset.scope; document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x===b))); renderStats();
   }));
