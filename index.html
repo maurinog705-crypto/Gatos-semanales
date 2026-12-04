@@ -140,10 +140,13 @@ input,select{padding:9px 10px}
 .remind{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;background:var(--accent-soft);font-size:.9rem;cursor:pointer}
 .remind input{width:18px;height:18px;accent-color:var(--accent);flex:none}
 .remind.done{background:none;border:1px dashed var(--line);color:var(--muted);text-decoration:line-through}
-.cash{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font-size:.9rem}
-.cash label{display:flex;align-items:center;gap:8px;color:var(--muted)}
-.cash input{width:7.5rem}
-.cash span{color:var(--muted)} .cash b{color:var(--fg);font-family:var(--mono);font-weight:500;margin-left:6px}
+.bigin{background:none;border:0;border-bottom:1px dashed var(--line);border-radius:0;padding:0;width:100%;color:var(--accent);font-family:var(--mono)}
+.bigin:focus{border-bottom-color:var(--accent);outline:none}
+form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
+.medio{font-family:var(--mono);font-size:.85rem;padding:0 8px}
+.medio.eft{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
+.tag{display:inline-block;font-size:.68rem;padding:0 5px;margin-left:6px;border-radius:4px;background:var(--accent-soft);color:var(--accent);vertical-align:1px;font-family:var(--mono)}
+@media (max-width:480px){form#fPersonal{grid-template-columns:minmax(9rem,1fr) 1fr 3.5rem}}
 .sub-box{border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;gap:4px}
 .sb-head{display:flex;justify-content:space-between;font-weight:600}
 .sb-head .n{font-family:var(--mono);font-variant-numeric:tabular-nums}
@@ -174,14 +177,14 @@ input,select{padding:9px 10px}
         <h2 id="h-personal">Uso personal <span class="pill">semanal</span></h2>
       </div>
       <div>
-        <div class="eyebrow">Te queda</div>
+        <div class="eyebrow" id="pLbl">Te queda</div>
         <div class="big" id="pSaldo">$100.000</div>
+        <div id="pCash" hidden>
+          <div class="eyebrow" style="margin-top:10px">Te queda en efectivo</div>
+          <input type="text" class="big bigin" id="pEfectivo" inputmode="decimal" autocomplete="off" placeholder="$0" aria-label="Te queda en efectivo">
+        </div>
         <div class="meter" id="pMeter"><i style="width:0%"></i></div>
         <p class="hint" id="pResumen"></p>
-      </div>
-      <div class="cash" id="pCash" hidden>
-        <label>Efectivo <input type="text" class="money" id="pEfectivo" inputmode="decimal" autocomplete="off" placeholder="$0" aria-label="Efectivo"></label>
-        <span>MP <b class="n" id="pMP">$0</b></span>
       </div>
       <label class="remind" id="pSubs" hidden><input type="checkbox" id="pSubsChk"><span>Pasá <b>$3.000</b> a Suscripciones</span></label>
 
@@ -189,6 +192,7 @@ input,select{padding:9px 10px}
         <input type="date" id="pFecha" aria-label="Fecha" required>
         <select class="concept" id="pCat" aria-label="Concepto"></select>
         <input type="text" class="money" id="pMonto" placeholder="Monto" inputmode="decimal" autocomplete="off" aria-label="Monto" required>
+        <button class="btn medio" type="button" id="pMedio" aria-label="Pagado con">MP</button>
         <div class="row2 newc" id="pNew" hidden>
           <input id="pNewName" placeholder="Nombre del concepto nuevo" aria-label="Nombre del concepto nuevo" maxlength="40">
           <button class="btn" type="button" data-save="personal">Crear</button>
@@ -386,6 +390,7 @@ input,select{padding:9px 10px}
       const tr=document.createElement('tr'); if(paid) tr.className='paid'; else if(m._old) tr.className='old';
       const d=document.createElement('td'); d.className='d'; d.textContent=short(parse(m.fecha));
       const c=document.createElement('td'); c.textContent=m.concepto;
+      if(m.medio==='eft'){ const t=document.createElement('span'); t.className='tag'; t.textContent='eft'; c.appendChild(t); }
       if(m.lugar){ const cat=document.createElement("span"); cat.className="cat"; cat.textContent=m.lugar; c.appendChild(cat); }
       const a=document.createElement('td'); a.className='n amt'; a.textContent='-'+fmt(m.monto);
       const b=document.createElement('td'); if(cuenta==='sueldo'){ b.className='n'; b.textContent=fmt(-bal); } else { b.className='n '+(bal<0?'neg':'pos'); b.textContent=fmt(bal); }
@@ -414,17 +419,18 @@ input,select{padding:9px 10px}
   }
 
 
-  let semKey='', semData={}, pQueda=0;
+  let semKey='', semData={}, pQueda=0, pGEft=0;
   function renderSemana(ws){
     const k='semana-'+ws;
     if(db && k!==semKey){ semKey=k; db.doc('config/'+k).onSnapshot(s=>{ if(semKey!==k) return; semData=(s.exists&&s.data())||{}; drawSemana(); },()=>{}); }
     drawSemana();
   }
   function drawSemana(){ const ok=!!semData.subs; $('pSubsChk').checked=ok; $('pSubs').classList.toggle('done',ok);
-    const ef=semData.efectivo||0, inp=$('pEfectivo'); if(document.activeElement!==inp) inp.value=ef?fmt(ef):'';
-    $('pMP').textContent=fmt(pQueda-ef); }
+    const efQ=(semData.efectivo||0)-pGEft, inp=$('pEfectivo'); if(document.activeElement!==inp) inp.value=fmt(efQ);
+    inp.style.color=efQ<0?'var(--debt)':''; const mq=pQueda-efQ;
+    $('pSaldo').textContent=fmt(mq); $('pSaldo').className='big '+(mq<0?'neg':'pos'); }
   $('pEfectivo').addEventListener('change',async e=>{
-    const v=parseMonto(e.target.value); const ef=v>0?v:0;
+    const v=parseMonto(e.target.value); const ef=(v>0?v:0)+pGEft;
     semData=Object.assign({},semData,{efectivo:ef}); drawSemana();
     try{ await db.doc('config/'+semKey).set(semData); }catch(err){ setStatus('No se pudo guardar. Probá de nuevo.',true); }
   });
@@ -452,6 +458,8 @@ input,select{padding:9px 10px}
     meter.firstElementChild.style.width=Math.min(100,pg/PB*100)+'%';
     $('pResumen').textContent = pq<0 ? 'Te pasaste '+fmt(-pq)+' de '+fmt(PB)+'.' : 'Gastaste '+fmt(pg)+' de '+fmt(PB)+'.';
     $('pSubs').hidden=!split; $('pNafta').hidden=!split; $('pCash').hidden=!split; pQueda=pq;
+    pGEft=split?p.filter(m=>!m.cobrado&&!isN(m)&&m.medio==='eft').reduce((t,m)=>t+m.monto,0):0;
+    $('pLbl').textContent=split?'Te queda en MP':'Te queda';
     if(split){
       const ng=p.filter(m=>!m.cobrado&&isN(m)).reduce((t,m)=>t+m.monto,0), nq=NAFTA-ng;
       $('nSaldo').textContent=fmt(nq); $('nSaldo').className='big '+(nq<0?'neg':'pos');
@@ -501,6 +509,7 @@ input,select{padding:9px 10px}
     if(!concepto||concepto===NEW){ setStatus('Elegí un concepto.',true); return; }
     if(!(monto>0)) return;
     const doc={cuenta:c,fecha:$(k+'Fecha').value,concepto,lugar:$(k+'Lugar').value.trim(),monto,creado:Date.now()};
+    if(k==='p') doc.medio=$('pMedio').textContent==='EFT'?'eft':'mp';
     try{ await db.collection('movimientos').add(doc); $(k+'Lugar').value=''; $(k+'Monto').value=''; $(k+'Monto').focus(); setStatus('Guardado'); }
     catch(err){ setStatus('No se guardó ('+(err&&err.code||'error')+'). Probá de nuevo.',true); }
   }
@@ -699,6 +708,7 @@ input,select{padding:9px 10px}
   }
 
   $('fPersonal').addEventListener('submit',add);
+  $('pMedio').addEventListener('click',e=>{ const b=e.currentTarget, eft=b.textContent==='MP'; b.textContent=eft?'EFT':'MP'; b.classList.toggle('eft',eft); });
   $('fNafta').addEventListener('submit',add);
   $('fMacro').addEventListener('submit',add);
   $('fSueldo').addEventListener('submit',add);
