@@ -124,6 +124,7 @@ td.chk{text-align:center}
 td.chk input{width:18px;height:18px;accent-color:var(--accent);cursor:pointer}
 tr.grp td{font-weight:600;background:var(--bg);font-size:.82rem}
 .fijos{display:grid;gap:10px}
+@media (max-width:480px){.fijos table th:nth-child(4),.fijos table td:nth-child(4){display:table-cell}}
 </style>
 </head>
 <body>
@@ -245,7 +246,7 @@ tr.grp td{font-weight:600;background:var(--bg);font-size:.82rem}
       <div class="big" id="fFalta">$0</div>
     </div>
     <div class="tablewrap"><table>
-      <thead><tr><th>Gasto</th><th class="n">Monto</th><th>Apartado</th></tr></thead>
+      <thead><tr><th>Gasto</th><th class="n">Monto</th><th>Apartado</th><th></th></tr></thead>
       <tbody id="fRows"></tbody>
     </table></div>
   </section>
@@ -468,38 +469,41 @@ tr.grp td{font-weight:600;background:var(--bg);font-size:.82rem}
   const FIJOS=[
     ['Del sueldo',[['entreno','Planes de entrenamiento',85000],['iol','IOL (USD 100)',170000]]],
     ['De la plata semanal',[['nafta','Nafta',120000],['subs','Suscripciones',12000],['pelu','Peluquería',15000]]],
-    ['Se los cobrás a papá',[['psico','Psicóloga',80000],['wifi','Wifi',35000],['gym','Gym (122.000 c/4 meses)',30500],['vacunas','Vacunas',83000],['prote','Proteína',84500]]]
+    ['Se los cobrás a papá',[['psico','Psicóloga',80000],['wifi','Wifi',35000],['gym','Gym (~150.000 c/4 meses)',37500],['vacunas','Vacunas',83000],['prote','Proteína',84500]]]
   ];
-  let fijosOk={}, fijosKey='', fijosUnsub=null;
+  let fijosOk={}, fijosOff={}, fijosKey='', fijosUnsub=null;
   function renderFijos(){
     if(!db) return;
     const mk='fijos-'+iso(cur).slice(0,7);
     $('fMes').textContent=MESES_L[cur.getMonth()].toLowerCase();
-    if(db && mk!==fijosKey){ fijosKey=mk; db.doc('config/'+mk).onSnapshot(s=>{ if(fijosKey!==mk) return; fijosOk=(s.exists&&s.data().ok)||{}; drawFijos(); },()=>{}); }
+    if(db && mk!==fijosKey){ fijosKey=mk; db.doc('config/'+mk).onSnapshot(s=>{ if(fijosKey!==mk) return; fijosOk=(s.exists&&s.data().ok)||{}; fijosOff=(s.exists&&s.data().off)||{}; drawFijos(); },()=>{}); }
     drawFijos();
   }
+  async function saveFijos(){ try{ await db.doc('config/'+fijosKey).set({ok:fijosOk,off:fijosOff}); }catch(err){ setStatus('No se pudo guardar. Probá de nuevo.',true); } }
   function drawFijos(){
-    const tb=$('fRows'); tb.textContent=''; let falta=0;
-    for(const [g,items] of FIJOS){
-      const tot=items.reduce((t,x)=>t+x[2],0);
+    const tb=$('fRows'); tb.textContent=''; let falta=0, t=0, nOff=0;
+    for(const [g,all] of FIJOS){
+      const items=all.filter(x=>!fijosOff[x[0]]); nOff+=all.length-items.length;
+      if(!items.length) continue;
+      const tot=items.reduce((a,x)=>a+x[2],0); t+=tot;
       const h=document.createElement('tr'); h.className='grp';
-      h.innerHTML='<td>'+esc(g)+'</td><td class="n">'+fmt(tot)+'</td><td></td>'; tb.appendChild(h);
+      h.innerHTML='<td>'+esc(g)+'</td><td class="n">'+fmt(tot)+'</td><td></td><td></td>'; tb.appendChild(h);
       for(const [id,n,v] of items){
         const ok=!!fijosOk[id]; if(!ok) falta+=v;
         const tr=document.createElement('tr'); if(ok) tr.className='paid';
-        tr.innerHTML='<td>'+esc(n)+'</td><td class="n amt">'+fmt(v)+'</td><td class="chk"><input type="checkbox" aria-label="Apartado"'+(ok?' checked':'')+'></td>';
-        tr.querySelector('input').addEventListener('change',async e=>{
-          const next=Object.assign({},fijosOk,{[id]:e.target.checked}); fijosOk=next; drawFijos();
-          try{ await db.doc('config/'+fijosKey).set({ok:next}); }catch(err){ setStatus('No se pudo guardar. Probá de nuevo.',true); }
-        });
+        tr.innerHTML='<td>'+esc(n)+'</td><td class="n amt">'+fmt(v)+'</td><td class="chk"><input type="checkbox" aria-label="Apartado"'+(ok?' checked':'')+'></td><td><button class="del" type="button" title="Quitar este mes" aria-label="Quitar">×</button></td>';
+        tr.querySelector('input').addEventListener('change',e=>{ fijosOk=Object.assign({},fijosOk,{[id]:e.target.checked}); drawFijos(); saveFijos(); });
+        tr.querySelector('.del').addEventListener('click',()=>{ fijosOff=Object.assign({},fijosOff,{[id]:true}); drawFijos(); saveFijos(); });
         tb.appendChild(tr);
       }
     }
-    const t=FIJOS.reduce((a,[,it])=>a+it.reduce((b,x)=>b+x[2],0),0);
     const f=document.createElement('tr'); f.className='grp';
-    f.innerHTML='<td>Total</td><td class="n">'+fmt(t)+'</td><td></td>'; tb.appendChild(f);
+    f.innerHTML='<td>Total</td><td class="n">'+fmt(t)+'</td><td colspan="2"></td>'; tb.appendChild(f);
+    if(nOff){ const r=document.createElement('tr'); r.innerHTML='<td colspan="4"><button class="btn" type="button">Volver a poner quitados ('+nOff+')</button></td>';
+      r.querySelector('button').addEventListener('click',()=>{ fijosOff={}; drawFijos(); saveFijos(); }); tb.appendChild(r); }
     $('fFalta').textContent=fmt(falta);
   }
+
   document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{
     scope=b.dataset.scope; document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x===b))); renderStats();
   }));
