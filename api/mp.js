@@ -9,7 +9,7 @@ const R = API + '/v1/account/release_report';
 const DESDE = '2026-12-02T00:00:00Z';
 const FRESH_MS = 3 * 3600e3;
 const COLS = ['DATE', 'SOURCE_ID', 'EXTERNAL_REFERENCE', 'RECORD_TYPE', 'DESCRIPTION', 'NET_CREDIT_AMOUNT', 'NET_DEBIT_AMOUNT', 'GROSS_AMOUNT', 'PAYMENT_METHOD'];
-const ES = { payout: 'Transferencia', withdrawal: 'Retiro', payment: 'Pago', refund: 'Devolución', chargeback: 'Contracargo' };
+const ES = { payout: 'Transferencia', withdrawal: 'Retiro', payment: 'Pago', refund: 'Devolución', chargeback: 'Contracargo', money_transfer: 'Transferencia', payouts_cash: 'Transferencia' };
 
 const call = (url, opt = {}) => fetch(url, {
   ...opt,
@@ -51,7 +51,6 @@ async function name(id) {
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   if (!TOKEN) return res.status(503).json({ error: 'sin_token' });
-  if (req.query && req.query.debug) return debug(res);
   try {
     // 1) One-time report configuration
     let r = await call(R + '/config');
@@ -95,10 +94,12 @@ module.exports = async (req, res) => {
       const out = num(x.NET_DEBIT_AMOUNT) || (num(x.NET_CREDIT_AMOUNT) < 0 ? -num(x.NET_CREDIT_AMOUNT) : 0);
       if (!(out > 0) || !x.DATE) continue;
       const desc = (x.DESCRIPTION || '').toLowerCase();
+      // MP lists each movement twice: a 'reserve_for_*' hold and the real one with the same SOURCE_ID
+      if (desc.startsWith('reserve_for_')) continue;
       movs.push({ id: x.SOURCE_ID || (x.DATE + '|' + out), fecha: x.DATE.slice(0, 10), monto: Math.round(out * 100) / 100, detalle: ES[desc] || x.DESCRIPTION || 'MP' });
     }
     // Try to put a name on the most recent ones
-    const some = movs.slice(-25);
+    const some = movs.slice(-40);
     const names = await Promise.all(some.map(m => (m.id && /^\d+$/.test(m.id) ? name(m.id) : '')));
     some.forEach((m, i) => { if (names[i]) m.detalle = names[i]; });
     return res.status(200).json({ movs, desde: recent.begin_date, hasta: recent.end_date });
@@ -107,16 +108,3 @@ module.exports = async (req, res) => {
   }
 };
 
-// ?debug=1: compact look at what MP returns, to pick the best source of real expenses
-async function debug(res) {
-  const out = {};
-  const j = async u => { try { const r = await call(u); return r.ok ? await r.json() : { status: r.status }; } catch (e) { return { err: String(e.message) }; } };
-  const me = await j(API + '/users/me'); out.me = me.id || me;
-  const end = new Date().toISOString().replace(/\.\d+Z$/, '.000-00:00');
-  const begin = new Date(Date.now() - 4 * 864e5).toISOString().replace(/\.\d+Z$/, '.000-00:00');
-  const q = 'sort=date_created&criteria=desc&limit=12&range=date_created&begin_date=' + encodeURIComponent(begin) + '&end_date=' + encodeURIComponent(end);
-  const pick = p => [p.id, (p.date_created || '').slice(5, 16), p.transaction_amount, p.operation_type, p.payment_type_id, p.payer && p.payer.id === out.me ? 'YO_PAGO' : 'ME_PAGAN', (p.description || '').slice(0, 30), (p.collector && p.collector.id) || p.collector_id];
-  const a = await j(API + '/v1/payments/search?' + q); out.todos = a.results ? a.results.map(pick) : a;
-  const b = await j(API + '/v1/payments/search?' + q + '&payer.id=' + out.me); out.como_pagador = b.results ? b.results.map(pick) : b;
-  return res.status(200).json(out);
-}
