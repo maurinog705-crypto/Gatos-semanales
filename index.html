@@ -140,6 +140,10 @@ input,select{padding:9px 10px}
 .remind{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;background:var(--accent-soft);font-size:.9rem;cursor:pointer}
 .remind input{width:18px;height:18px;accent-color:var(--accent);flex:none}
 .remind.done{background:none;border:1px dashed var(--line);color:var(--muted);text-decoration:line-through}
+.cash{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font-size:.9rem}
+.cash label{display:flex;align-items:center;gap:8px;color:var(--muted)}
+.cash input{width:7.5rem}
+.cash span{color:var(--muted)} .cash b{color:var(--fg);font-family:var(--mono);font-weight:500;margin-left:6px}
 .sub-box{border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;gap:4px}
 .sb-head{display:flex;justify-content:space-between;font-weight:600}
 .sb-head .n{font-family:var(--mono);font-variant-numeric:tabular-nums}
@@ -174,6 +178,10 @@ input,select{padding:9px 10px}
         <div class="big" id="pSaldo">$100.000</div>
         <div class="meter" id="pMeter"><i style="width:0%"></i></div>
         <p class="hint" id="pResumen"></p>
+      </div>
+      <div class="cash" id="pCash" hidden>
+        <label>Efectivo <input type="text" class="money" id="pEfectivo" inputmode="decimal" autocomplete="off" placeholder="$0" aria-label="Efectivo"></label>
+        <span>MP <b class="n" id="pMP">$0</b></span>
       </div>
       <label class="remind" id="pSubs" hidden><input type="checkbox" id="pSubsChk"><span>Pasá <b>$3.000</b> a Suscripciones</span></label>
 
@@ -406,16 +414,23 @@ input,select{padding:9px 10px}
   }
 
 
-  let semKey='', semData={};
+  let semKey='', semData={}, pQueda=0;
   function renderSemana(ws){
     const k='semana-'+ws;
     if(db && k!==semKey){ semKey=k; db.doc('config/'+k).onSnapshot(s=>{ if(semKey!==k) return; semData=(s.exists&&s.data())||{}; drawSemana(); },()=>{}); }
     drawSemana();
   }
-  function drawSemana(){ const ok=!!semData.subs; $('pSubsChk').checked=ok; $('pSubs').classList.toggle('done',ok); }
+  function drawSemana(){ const ok=!!semData.subs; $('pSubsChk').checked=ok; $('pSubs').classList.toggle('done',ok);
+    const ef=semData.efectivo||0, inp=$('pEfectivo'); if(document.activeElement!==inp) inp.value=ef?fmt(ef):'';
+    $('pMP').textContent=fmt(pQueda-ef); }
+  $('pEfectivo').addEventListener('change',async e=>{
+    const v=parseMonto(e.target.value); const ef=v>0?v:0;
+    semData=Object.assign({},semData,{efectivo:ef}); drawSemana();
+    try{ await db.doc('config/'+semKey).set(semData); }catch(err){ setStatus('No se pudo guardar. Probá de nuevo.',true); }
+  });
   $('pSubsChk').addEventListener('change',async e=>{
     semData=Object.assign({},semData,{subs:e.target.checked}); drawSemana();
-    try{ await db.doc('config/'+semKey).set({subs:semData.subs}); }catch(err){ setStatus('No se pudo guardar. Probá de nuevo.',true); }
+    try{ await db.doc('config/'+semKey).set(semData); }catch(err){ setStatus('No se pudo guardar. Probá de nuevo.',true); }
   });
   // Resumen in its own view
   function setView(){ const st=location.hash==='#resumen'; document.body.classList.toggle('show-stats',st); $('viewBtn').textContent=st?'← Volver':'Resumen'; }
@@ -436,7 +451,7 @@ input,select{padding:9px 10px}
     const meter=$('pMeter'); meter.classList.toggle('over',pq<0);
     meter.firstElementChild.style.width=Math.min(100,pg/PB*100)+'%';
     $('pResumen').textContent = pq<0 ? 'Te pasaste '+fmt(-pq)+' de '+fmt(PB)+'.' : 'Gastaste '+fmt(pg)+' de '+fmt(PB)+'.';
-    $('pSubs').hidden=!split; $('pNafta').hidden=!split;
+    $('pSubs').hidden=!split; $('pNafta').hidden=!split; $('pCash').hidden=!split; pQueda=pq;
     if(split){
       const ng=p.filter(m=>!m.cobrado&&isN(m)).reduce((t,m)=>t+m.monto,0), nq=NAFTA-ng;
       $('nSaldo').textContent=fmt(nq); $('nSaldo').className='big '+(nq<0?'neg':'pos');
