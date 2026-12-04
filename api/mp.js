@@ -51,6 +51,7 @@ async function name(id) {
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   if (!TOKEN) return res.status(503).json({ error: 'sin_token' });
+  if (req.query && req.query.debug) return debug(res);
   try {
     // 1) One-time report configuration
     let r = await call(R + '/config');
@@ -105,3 +106,17 @@ module.exports = async (req, res) => {
     return res.status(502).json({ error: 'mp', detail: String(e && e.message || e).slice(0, 300) });
   }
 };
+
+// ?debug=1: compact look at what MP returns, to pick the best source of real expenses
+async function debug(res) {
+  const out = {};
+  const j = async u => { try { const r = await call(u); return r.ok ? await r.json() : { status: r.status }; } catch (e) { return { err: String(e.message) }; } };
+  const me = await j(API + '/users/me'); out.me = me.id || me;
+  const end = new Date().toISOString().replace(/\.\d+Z$/, '.000-00:00');
+  const begin = new Date(Date.now() - 4 * 864e5).toISOString().replace(/\.\d+Z$/, '.000-00:00');
+  const q = 'sort=date_created&criteria=desc&limit=12&range=date_created&begin_date=' + encodeURIComponent(begin) + '&end_date=' + encodeURIComponent(end);
+  const pick = p => [p.id, (p.date_created || '').slice(5, 16), p.transaction_amount, p.operation_type, p.payment_type_id, p.payer && p.payer.id === out.me ? 'YO_PAGO' : 'ME_PAGAN', (p.description || '').slice(0, 30), (p.collector && p.collector.id) || p.collector_id];
+  const a = await j(API + '/v1/payments/search?' + q); out.todos = a.results ? a.results.map(pick) : a;
+  const b = await j(API + '/v1/payments/search?' + q + '&payer.id=' + out.me); out.como_pagador = b.results ? b.results.map(pick) : b;
+  return res.status(200).json(out);
+}

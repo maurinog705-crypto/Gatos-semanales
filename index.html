@@ -190,7 +190,7 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
   </div>
 
   <section class="panel rev view-main" id="rev" aria-labelledby="h-rev" hidden>
-    <h2 id="h-rev">Por revisar <span class="pill debt" id="revN"></span><button class="btn primary ok" type="button" id="revAll" style="margin-left:auto">✓ Todos</button></h2>
+    <h2 id="h-rev">Por revisar <span class="pill debt" id="revN"></span><button class="btn primary ok" type="button" id="revAll" style="margin-left:auto">✓ Todos</button><button class="btn" type="button" id="revNone">× Todos</button></h2>
     <div class="tablewrap"><table><tbody id="revRows"></tbody></table></div>
   </section>
 
@@ -983,6 +983,7 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
     const rows=[...$('revRows').querySelectorAll('tr')];
     for(const tr of rows) tr.querySelector('.ok').click();
   });
+  $('revNone').addEventListener('click',()=>{ const I=DATA.importados||{}; for(const x of imps) if(x.estado==='pend'&&I[x.id]){ I[x.id].estado='ign'; I[x.id]._t=Date.now(); } persist(); });
   async function aceptar(x,v){
     const i=v.indexOf('|'), cuenta=v.slice(0,i), concepto=v.slice(i+1);
     const doc={cuenta,fecha:x.fecha,concepto,lugar:(x.detalle||'').slice(0,60),monto:x.monto,creado:Date.now()};
