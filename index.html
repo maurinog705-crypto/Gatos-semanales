@@ -125,6 +125,25 @@ td.chk input{width:18px;height:18px;accent-color:var(--accent);cursor:pointer}
 tr.grp td{font-weight:600;background:var(--bg);font-size:.82rem}
 .fijos{display:grid;gap:10px}
 @media (max-width:480px){.fijos table th:nth-child(4),.fijos table td:nth-child(4){display:table-cell}}
+header .btn{white-space:nowrap}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+body.show-stats .view-main{display:none}
+body:not(.show-stats) .view-stats{display:none}
+.panel,.stats{border-radius:16px;box-shadow:0 1px 2px rgba(0,0,0,.04),0 4px 16px rgba(0,0,0,.04)}
+.panel{padding:20px;gap:16px}
+.panel h2{font-size:1.05rem;display:flex;align-items:center;gap:8px}
+.big{font-size:2.2rem}
+.meter{height:6px;margin-top:8px}
+input,select{padding:9px 10px}
+.btn{padding:8px 14px}
+.remind{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;background:var(--accent-soft);font-size:.9rem;cursor:pointer}
+.remind input{width:18px;height:18px;accent-color:var(--accent);flex:none}
+.remind.done{background:none;border:1px dashed var(--line);color:var(--muted);text-decoration:line-through}
+.sub-box{border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;gap:4px}
+.sb-head{display:flex;justify-content:space-between;font-weight:600}
+.sb-head .n{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.sub-box .meter{margin-top:4px}
+.sub-box .hint{margin:4px 0 0}
 </style>
 </head>
 <body>
@@ -132,6 +151,7 @@ tr.grp td{font-weight:600;background:var(--bg);font-size:.82rem}
 <div class="wrap">
   <header>
     <h1 class="brand"><img src="img/logo.png" alt="" width="44" height="44">Mi semana de plata</h1>
+    <button class="btn" id="viewBtn" type="button">Resumen</button>
   </header>
 
   <div class="weeknav">
@@ -143,16 +163,22 @@ tr.grp td{font-weight:600;background:var(--bg);font-size:.82rem}
     <span class="status" id="status">Cargando…</span>
   </div>
 
-  <div class="cols">
+  <div class="cols view-main">
     <section class="panel" aria-labelledby="h-personal">
       <div>
-        <h2 id="h-personal">Uso personal</h2>
+        <h2 id="h-personal">Uso personal <span class="pill">semanal</span></h2>
       </div>
       <div>
         <div class="eyebrow">Te queda</div>
         <div class="big" id="pSaldo">$100.000</div>
         <div class="meter" id="pMeter"><i style="width:0%"></i></div>
         <p class="hint" id="pResumen"></p>
+      </div>
+      <label class="remind" id="pSubs" hidden><input type="checkbox" id="pSubsChk"> Pasá <b>$3.000</b> a Suscripciones</label>
+      <div class="sub-box" id="pNafta" hidden>
+        <div class="sb-head"><span>Nafta</span><span class="n" id="nSaldo">$30.000</span></div>
+        <div class="meter" id="nMeter"><i style="width:0%"></i></div>
+        <p class="hint" id="nResumen"></p>
       </div>
       <form class="add" id="fPersonal" data-cuenta="personal">
         <input type="date" id="pFecha" aria-label="Fecha" required>
@@ -164,8 +190,8 @@ tr.grp td{font-weight:600;background:var(--bg);font-size:.82rem}
           <button class="btn" type="button" data-cancel="personal">Cancelar</button>
         </div>
         <div class="row2">
-          <input id="pLugar" placeholder="Qué compraste (opcional)" aria-label="Qué compraste" maxlength="60">
-          <button class="btn primary" type="submit">Agregar gasto</button>
+          <input id="pLugar" placeholder="Detalle (opcional)" aria-label="Qué compraste" maxlength="60">
+          <button class="btn primary" type="submit">Agregar</button>
         </div>
       </form>
       <div class="tablewrap"><table>
@@ -176,7 +202,7 @@ tr.grp td{font-weight:600;background:var(--bg);font-size:.82rem}
 
     <section class="panel" aria-labelledby="h-macro">
       <div>
-        <h2 id="h-macro">Cuenta Macro <span class="pill debt">a cobrarle a papá</span></h2>
+        <h2 id="h-macro">Macro <span class="pill debt">para papá</span></h2>
       </div>
       <div>
         <div class="eyebrow">Te debe papá</div>
@@ -194,8 +220,8 @@ tr.grp td{font-weight:600;background:var(--bg);font-size:.82rem}
           <button class="btn" type="button" data-cancel="macro">Cancelar</button>
         </div>
         <div class="row2">
-          <input id="mLugar" placeholder="Qué compraste (opcional)" aria-label="Qué compraste" maxlength="60">
-          <button class="btn primary" type="submit">Agregar gasto</button>
+          <input id="mLugar" placeholder="Detalle (opcional)" aria-label="Qué compraste" maxlength="60">
+          <button class="btn primary" type="submit">Agregar</button>
         </div>
       </form>
       <div class="tablewrap"><table>
@@ -208,7 +234,7 @@ tr.grp td{font-weight:600;background:var(--bg);font-size:.82rem}
       </div>
     </section>
 
-    <section class="panel" aria-labelledby="h-sueldo">
+    <section class="panel" aria-labelledby="h-sueldo" hidden>
       <div>
         <h2 id="h-sueldo">Gastos del sueldo <span class="pill">Macro</span></h2>
       </div>
@@ -226,8 +252,8 @@ tr.grp td{font-weight:600;background:var(--bg);font-size:.82rem}
           <button class="btn" type="button" data-cancel="sueldo">Cancelar</button>
         </div>
         <div class="row2">
-          <input id="sLugar" placeholder="Qué compraste (opcional)" aria-label="Qué compraste" maxlength="60">
-          <button class="btn primary" type="submit">Agregar gasto</button>
+          <input id="sLugar" placeholder="Detalle (opcional)" aria-label="Qué compraste" maxlength="60">
+          <button class="btn primary" type="submit">Agregar</button>
         </div>
       </form>
       <div class="tablewrap"><table>
@@ -237,9 +263,9 @@ tr.grp td{font-weight:600;background:var(--bg);font-size:.82rem}
     </section>
   </div>
 
-  <section class="panel fijos" aria-labelledby="h-fijos">
+  <section class="panel fijos view-main" aria-labelledby="h-fijos">
     <div>
-      <h2 id="h-fijos">Gastos fijos de <span id="fMes"></span></h2>
+      <h2 id="h-fijos">Gastos fijos · <span id="fMes"></span></h2>
     </div>
     <div>
       <div class="eyebrow">Falta apartar</div>
@@ -251,7 +277,7 @@ tr.grp td{font-weight:600;background:var(--bg);font-size:.82rem}
     </table></div>
   </section>
 
-  <section class="stats" aria-labelledby="h-stats">
+  <section class="stats view-stats" aria-labelledby="h-stats">
     <div class="stats-head">
       <h2 id="h-stats">Resumen</h2>
       <div class="tabs" role="tablist">
@@ -265,12 +291,12 @@ tr.grp td{font-weight:600;background:var(--bg);font-size:.82rem}
     <div class="charts">
       <div class="chart">
         <h3>En qué gastaste</h3>
-        <div class="legend"><span><i style="background:var(--c-personal)"></i>Uso personal</span><span><i style="background:var(--c-macro)"></i>Macro (a cobrar)</span><span><i style="background:var(--c-sueldo)"></i>Sueldo</span></div>
+        <div class="legend"><span><i style="background:var(--c-personal)"></i>Uso personal</span><span><i style="background:var(--c-macro)"></i>Macro (a cobrar)</span></div>
         <div class="hbar" id="sCats"></div>
       </div>
       <div class="chart">
         <h3 id="sTrendTitle">Día por día</h3>
-        <div class="legend"><span><i style="background:var(--c-personal)"></i>Uso personal</span><span><i style="background:var(--c-macro)"></i>Macro (a cobrar)</span><span><i style="background:var(--c-sueldo)"></i>Sueldo</span></div>
+        <div class="legend"><span><i style="background:var(--c-personal)"></i>Uso personal</span><span><i style="background:var(--c-macro)"></i>Macro (a cobrar)</span></div>
         <div id="sTrend"></div>
       </div>
     </div>
@@ -320,13 +346,13 @@ tr.grp td{font-weight:600;background:var(--bg);font-size:.82rem}
     if(!rows.length){
       const tr=document.createElement('tr'), td=document.createElement('td');
       td.colSpan=chk?6:5; td.className='empty';
-      td.textContent = db ? 'Todavía no hay gastos esta semana. Cargá el primero arriba.' : 'Los gastos que cargues van a aparecer acá.';
+      td.textContent = db ? 'Sin gastos esta semana.' : 'Los gastos que cargues van a aparecer acá.';
       tr.appendChild(td); tbody.appendChild(tr); return;
     }
-    let bal=start;
+    const multi=typeof start==='object', bals=multi?Object.assign({},start):null; let bal=multi?0:start;
     for(const m of rows){
       const paid = chk && !!m.cobrado;
-      if(!paid) bal -= m.monto;
+      if(multi){ const k=start.key(m); if(!paid) bals[k]-=m.monto; bal=bals[k]; } else if(!paid) bal -= m.monto;
       const tr=document.createElement('tr'); if(paid) tr.className='paid'; else if(m._old) tr.className='old';
       const d=document.createElement('td'); d.className='d'; d.textContent=short(parse(m.fecha));
       const c=document.createElement('td'); c.textContent=m.concepto;
@@ -357,20 +383,46 @@ tr.grp td{font-weight:600;background:var(--bg);font-size:.82rem}
     }catch(err){ setStatus('No se pudo guardar. Probá de nuevo.',true); }
   }
 
+
+  let semKey='', semData={};
+  function renderSemana(ws){
+    const k='semana-'+ws;
+    if(db && k!==semKey){ semKey=k; db.doc('config/'+k).onSnapshot(s=>{ if(semKey!==k) return; semData=(s.exists&&s.data())||{}; drawSemana(); },()=>{}); }
+    drawSemana();
+  }
+  function drawSemana(){ const ok=!!semData.subs; $('pSubsChk').checked=ok; $('pSubs').classList.toggle('done',ok); }
+  $('pSubsChk').addEventListener('change',async e=>{
+    semData=Object.assign({},semData,{subs:e.target.checked}); drawSemana();
+    try{ await db.doc('config/'+semKey).set({subs:semData.subs}); }catch(err){ setStatus('No se pudo guardar. Probá de nuevo.',true); }
+  });
+  // Resumen in its own view
+  function setView(){ const st=location.hash==='#resumen'; document.body.classList.toggle('show-stats',st); $('viewBtn').textContent=st?'← Volver':'Resumen'; }
+  $('viewBtn').addEventListener('click',()=>{ location.hash = location.hash==='#resumen' ? '' : '#resumen'; });
+  window.addEventListener('hashchange',setView); setView();
+
   function render(){
     const ws=iso(cur), weD=addDays(cur,6), we=iso(weD);
     $('weekLabel').textContent = 'Mié '+short(cur)+' al mar '+short(weD);
     for(const id of ['pFecha','mFecha','sFecha']){ const el=$(id); el.min=ws; el.max=we; if(!el.value||el.value<ws||el.value>we) el.value=defaultDate(); }
 
-    // Personal
-    const p=rowsFor('personal',ws,we), pg=p.filter(m=>!m.cobrado).reduce((s,m)=>s+m.monto,0), PAPA=papa(ws), pq=PAPA-pg;
+    // Personal. From week 2/12/2026: 130.000 = 97.000 personal + 30.000 nafta + 3.000 suscripciones
+    const p=rowsFor('personal',ws,we), PAPA=papa(ws), split=ws>='2026-12-02';
+    const isN=m=>split && m.concepto==='Nafta';
+    const SUBS=3000, NAFTA=30000, PB=split?PAPA-SUBS-NAFTA:PAPA;
+    const pg=p.filter(m=>!m.cobrado&&!isN(m)).reduce((t,m)=>t+m.monto,0), pq=PB-pg;
     $('pSaldo').textContent=fmt(pq); $('pSaldo').className='big '+(pq<0?'neg':'pos');
     const meter=$('pMeter'); meter.classList.toggle('over',pq<0);
-    meter.firstElementChild.style.width=Math.min(100,pg/PAPA*100)+'%';
-    $('pResumen').textContent = pq<0
-      ? 'Gastaste '+fmt(pg)+': te pasaste '+fmt(-pq)+' de los '+fmt(PAPA)+'.'
-      : 'Gastaste '+fmt(pg)+' de '+fmt(PAPA)+'.';
-    renderTable($('pRows'),p,PAPA,'personal');
+    meter.firstElementChild.style.width=Math.min(100,pg/PB*100)+'%';
+    $('pResumen').textContent = pq<0 ? 'Te pasaste '+fmt(-pq)+' de '+fmt(PB)+'.' : 'Gastaste '+fmt(pg)+' de '+fmt(PB)+'.';
+    $('pSubs').hidden=!split; $('pNafta').hidden=!split;
+    if(split){
+      const ng=p.filter(m=>!m.cobrado&&isN(m)).reduce((t,m)=>t+m.monto,0), nq=NAFTA-ng;
+      $('nSaldo').textContent=fmt(nq); $('nSaldo').className='n '+(nq<0?'neg':'pos');
+      const nm=$('nMeter'); nm.classList.toggle('over',nq<0); nm.firstElementChild.style.width=Math.min(100,ng/NAFTA*100)+'%';
+      $('nResumen').textContent = nq<0 ? 'Gastaste '+fmt(ng)+': te pasaste '+fmt(-nq)+'.' : 'Gastaste '+fmt(ng)+' de '+fmt(NAFTA)+(nq>0?' · lo que sobra va a Paracaídas':'')+'.';
+      renderSemana(ws);
+    }
+    renderTable($('pRows'),p,split?{p:PB,n:NAFTA,key:m=>isN(m)?'n':'p'}:PAPA,'personal');
 
     // Macro: what papá owes, this week + unpaid from earlier weeks (kept until cobrado)
     const m=rowsFor('macro',ws,we), total=m.reduce((s,x)=>s+x.monto,0);
@@ -392,7 +444,7 @@ tr.grp td{font-weight:600;background:var(--bg);font-size:.82rem}
     st.classList.toggle('done', total>0 && owe===0);
     if(!total && !owe){ $('settleText').textContent='Nada para cobrar.'; btn.hidden=true; }
     else if(owe===0){ $('settleText').textContent='Ya le cobraste todo a papá ('+fmt(total)+').'; btn.hidden=false; btn.textContent='Desmarcar todo'; btn.onclick=()=>setCobrado(m,false); }
-    else { $('settleText').textContent='Falta cobrarle a papá '+fmt(owe)+'. Se lo cobrás el miércoles '+short(nextWed)+'.'; btn.hidden=false; btn.textContent='Marcar todo como cobrado'; btn.onclick=()=>setCobrado(allPend,true); }
+    else { $('settleText').textContent='Cobrar a papá el mié '+short(nextWed)+': '+fmt(owe); btn.hidden=false; btn.textContent='Marcar todo como cobrado'; btn.onclick=()=>setCobrado(allPend,true); }
     btn.disabled=!db;
 
     const carry=$('mCarry'), nw=new Set(old.map(x=>iso(weekStart(parse(x.fecha))))).size;
@@ -475,7 +527,7 @@ tr.grp td{font-weight:600;background:var(--bg);font-size:.82rem}
   function renderFijos(){
     if(!db) return;
     const mk='fijos-'+iso(cur).slice(0,7);
-    $('fMes').textContent=MESES_L[cur.getMonth()].toLowerCase();
+    $('fMes').textContent=MESES_L[cur.getMonth()];
     if(db && mk!==fijosKey){ fijosKey=mk; db.doc('config/'+mk).onSnapshot(s=>{ if(fijosKey!==mk) return; fijosOk=(s.exists&&s.data().ok)||{}; fijosOff=(s.exists&&s.data().off)||{}; drawFijos(); },()=>{}); }
     drawFijos();
   }
@@ -541,12 +593,12 @@ tr.grp td{font-weight:600;background:var(--bg);font-size:.82rem}
     const tiles=[
       ['Uso personal', fmt(P), scope==='semana' ? (P<=PAPA?'Te sobran '+fmt(PAPA-P):'Te pasaste '+fmt(P-PAPA)) : 'De '+fmt(recibido)+' recibidos ('+wednesdays(start, lastDay)+' miércoles'+(scope==='anio'&&start>from?' desde que empezaste':'')+')'],
       ['Macro (para papá)', fmt(M), M ? 'Falta cobrar '+fmt(sum(mac.filter(m=>!m.cobrado))) : 'sin gastos'],
-      ['Sueldo', fmt(S), sue.length+' gasto'+(sue.length===1?'':'s')],
+      sue.length?['Sueldo', fmt(S), sue.length+' gasto'+(sue.length===1?'':'s')]:null,
       ['Total gastado', fmt(T), rows.length+' gasto'+(rows.length===1?'':'s')],
       ['Promedio por día', days?fmt(T/days):'$0', days?'en '+days+' día'+(days===1?'':'s'):'sin días todavía'],
       ['Gasto más grande', big?fmt(big.monto):'—', big?(big.concepto+(big.lugar?' · '+big.lugar:'')):'sin gastos'],
       ['Concepto principal', cats[0]?cats[0].n:'—', cats[0]?fmt(cats[0].v)+' ('+Math.round(cats[0].v/T*100)+'%)':'sin gastos'],
-    ];
+    ].filter(Boolean);
     const tl=$('sTiles'); tl.textContent='';
     for(const [k,v,sub] of tiles){ const d=document.createElement('div'); d.className='tile';
       const a=document.createElement('span'); a.className='eyebrow'; a.textContent=k;
