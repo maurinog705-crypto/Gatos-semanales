@@ -147,6 +147,11 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
 .medio.eft{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
 .tag{display:inline-block;font-size:.68rem;padding:0 5px;margin-left:6px;border-radius:4px;background:var(--accent-soft);color:var(--accent);vertical-align:1px;font-family:var(--mono)}
 @media (max-width:480px){form#fPersonal{grid-template-columns:minmax(9rem,1fr) 1fr 3.5rem}}
+.saldos{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.saldos-l{min-width:0;flex:1}
+.saldos-r{text-align:right;padding-left:16px;border-left:1px solid var(--line);align-self:stretch;display:flex;flex-direction:column;justify-content:center}
+.saldos-r .big{color:var(--fg)}
+@media (max-width:480px){.big{font-size:1.8rem}.saldos-r .big{font-size:1.4rem}}
 .sub-box{border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;gap:4px}
 .sb-head{display:flex;justify-content:space-between;font-weight:600}
 .sb-head .n{font-family:var(--mono);font-variant-numeric:tabular-nums}
@@ -177,11 +182,19 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
         <h2 id="h-personal">Uso personal <span class="pill">semanal</span></h2>
       </div>
       <div>
-        <div class="eyebrow" id="pLbl">Te queda</div>
-        <div class="big" id="pSaldo">$100.000</div>
-        <div id="pCash" hidden>
-          <div class="eyebrow" style="margin-top:10px">Te queda en efectivo</div>
-          <input type="text" class="big bigin" id="pEfectivo" inputmode="decimal" autocomplete="off" placeholder="$0" aria-label="Te queda en efectivo">
+        <div class="saldos">
+          <div class="saldos-l">
+            <div class="eyebrow" id="pLbl">Te queda</div>
+            <div class="big" id="pSaldo">$100.000</div>
+            <div id="pCash" hidden>
+              <div class="eyebrow" style="margin-top:10px">Te queda en efectivo</div>
+              <input type="text" class="big bigin" id="pEfectivo" inputmode="decimal" autocomplete="off" placeholder="$0" aria-label="Te queda en efectivo">
+            </div>
+          </div>
+          <div class="saldos-r" id="pTotBox" hidden>
+            <div class="eyebrow">Total</div>
+            <div class="big" id="pTotal">$0</div>
+          </div>
         </div>
         <div class="meter" id="pMeter"><i style="width:0%"></i></div>
         <p class="hint" id="pResumen"></p>
@@ -457,7 +470,7 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
     const meter=$('pMeter'); meter.classList.toggle('over',pq<0);
     meter.firstElementChild.style.width=Math.min(100,pg/PB*100)+'%';
     $('pResumen').textContent = pq<0 ? 'Te pasaste '+fmt(-pq)+' de '+fmt(PB)+'.' : 'Gastaste '+fmt(pg)+' de '+fmt(PB)+'.';
-    $('pSubs').hidden=!split; $('pNafta').hidden=!split; $('pCash').hidden=!split; pQueda=pq;
+    $('pSubs').hidden=!split; $('pNafta').hidden=!split; $('pCash').hidden=!split; $('pTotBox').hidden=!split; pQueda=pq; $('pTotal').textContent=fmt(pq); $('pTotal').className='big'+(pq<0?' neg':'');
     pGEft=split?p.filter(m=>!m.cobrado&&!isN(m)&&m.medio==='eft').reduce((t,m)=>t+m.monto,0):0;
     $('pLbl').textContent=split?'Te queda en MP':'Te queda';
     if(split){
