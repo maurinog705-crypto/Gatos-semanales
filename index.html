@@ -206,6 +206,7 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
         <p class="hint" id="pResumen"></p>
       </div>
       <label class="remind" id="pSubs" hidden><input type="checkbox" id="pSubsChk"><span>Pasá <b>$3.000</b> a Suscripciones</span></label>
+      <label class="remind" id="pPelu" hidden><input type="checkbox" id="pPeluChk"><span>Pasá <b>$3.750</b> a Peluquería</span></label>
 
       <form class="add" id="fPersonal" data-cuenta="personal">
         <input type="date" id="pFecha" aria-label="Fecha" required>
@@ -446,12 +447,17 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
     drawSemana();
   }
   function drawSemana(){ const ok=!!semData.subs; $('pSubsChk').checked=ok; $('pSubs').classList.toggle('done',ok);
+    const pk=!!semData.pelu; $('pPeluChk').checked=pk; $('pPelu').classList.toggle('done',pk);
     const efQ=(semData.efectivo||0)-pGEft, inp=$('pEfectivo'); if(document.activeElement!==inp) inp.value=fmt(efQ);
     inp.style.color=efQ<0?'var(--debt)':''; const mq=pQueda-efQ;
     $('pSaldo').textContent=fmt(mq); $('pSaldo').className='big '+(mq<0?'neg':'pos'); }
   $('pEfectivo').addEventListener('change',async e=>{
     const v=parseMonto(e.target.value); const ef=(v>0?v:0)+pGEft;
     semData=Object.assign({},semData,{efectivo:ef}); drawSemana();
+    try{ await db.doc('config/'+semKey).set(semData); }catch(err){ setStatus('No se pudo guardar. Probá de nuevo.',true); }
+  });
+  $('pPeluChk').addEventListener('change',async e=>{
+    semData=Object.assign({},semData,{pelu:e.target.checked}); drawSemana();
     try{ await db.doc('config/'+semKey).set(semData); }catch(err){ setStatus('No se pudo guardar. Probá de nuevo.',true); }
   });
   $('pSubsChk').addEventListener('change',async e=>{
@@ -468,16 +474,16 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
     $('weekLabel').textContent = 'Mié '+short(cur)+' al mar '+short(weD);
     for(const id of ['pFecha','mFecha','sFecha','nFecha']){ const el=$(id); el.min=ws; el.max=we; if(!el.value||el.value<ws||el.value>we) el.value=defaultDate(); }
 
-    // Personal. From week 2/12/2026: 130.000 = 97.000 personal + 30.000 nafta + 3.000 suscripciones
+    // Personal. From week 2/12/2026: 130.000 = 93.250 personal + 30.000 nafta + 3.000 suscripciones + 3.750 peluquería
     const p=rowsFor('personal',ws,we), PAPA=papa(ws), split=ws>='2026-12-02';
     const isN=m=>split && m.concepto==='Nafta';
-    const SUBS=3000, NAFTA=30000, PB=split?PAPA-SUBS-NAFTA:PAPA;
+    const SUBS=3000, PELU=ws>='2026-12-02'?3750:0, NAFTA=30000, PB=split?PAPA-SUBS-PELU-NAFTA:PAPA;
     const pg=p.filter(m=>!m.cobrado&&!isN(m)).reduce((t,m)=>t+m.monto,0), pq=PB-pg;
     $('pSaldo').textContent=fmt(pq); $('pSaldo').className='big '+(pq<0?'neg':'pos');
     const meter=$('pMeter'); meter.classList.toggle('over',pq<0);
     meter.firstElementChild.style.width=Math.min(100,pg/PB*100)+'%';
     $('pResumen').textContent = pq<0 ? 'Te pasaste '+fmt(-pq)+' de '+fmt(PB)+'.' : 'Gastaste '+fmt(pg)+' de '+fmt(PB)+'.';
-    $('pSubs').hidden=!split; $('pNafta').hidden=!split; $('pCash').hidden=!split; $('pTotBox').hidden=!split; pQueda=pq; $('pTotal').textContent=fmt(pq); $('pTotal').className='big'+(pq<0?' neg':'');
+    $('pSubs').hidden=!split; $('pPelu').hidden=!split; $('pNafta').hidden=!split; $('pCash').hidden=!split; $('pTotBox').hidden=!split; pQueda=pq; $('pTotal').textContent=fmt(pq); $('pTotal').className='big'+(pq<0?' neg':'');
     pGEft=split?p.filter(m=>!m.cobrado&&!isN(m)&&m.medio==='eft').reduce((t,m)=>t+m.monto,0):0;
     $('pLbl').textContent=split?'Te queda en MP':'Te queda';
     if(split){
