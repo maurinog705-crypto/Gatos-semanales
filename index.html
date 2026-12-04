@@ -190,7 +190,7 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
   </div>
 
   <section class="panel rev view-main" id="rev" aria-labelledby="h-rev" hidden>
-    <h2 id="h-rev">Por revisar <span class="pill debt" id="revN"></span></h2>
+    <h2 id="h-rev">Por revisar <span class="pill debt" id="revN"></span><button class="btn primary ok" type="button" id="revAll" style="margin-left:auto">✓ Todos</button></h2>
     <div class="tablewrap"><table><tbody id="revRows"></tbody></table></div>
   </section>
 
@@ -949,7 +949,9 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
     [/27327859183|silvina/i,'macro|Psicóloga'],
     [/pedidos ?ya|rappi|mcdonald|burger|helad|freddo/i,'personal|Comida']
   ];
-  const guess=t=>{ for(const [re,v] of RULES) if(re.test(t)) return v; return 'personal|Otros'; };
+  // From Macro it's almost always papá's: keep a papá rule, otherwise 'Otros necesarios'
+  const guess=(t,origen)=>{ let g='personal|Otros'; for(const [re,v] of RULES) if(re.test(t)){ g=v; break; }
+    return origen==='macro' && !g.startsWith('macro|') ? 'macro|Otros necesarios' : g; };
   const yaCargado=x=>movs.some(m=>Math.abs(m.monto-x.monto)<1 && Math.abs(parse(m.fecha)-parse(x.fecha))<=2*864e5);
   function renderRev(){
     const list=imps.filter(x=>x.estado==='pend' && x.fecha>=DESDE && !yaCargado(x)).sort((a,b)=>a.fecha<b.fecha?-1:a.fecha>b.fecha?1:0);
@@ -967,7 +969,7 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
         for(const n of (cu==='personal'?['Nafta']:[]).concat(BASE[cu],extra[cu]||[])){ const o=document.createElement('option'); o.value=cu+'|'+n; o.textContent=n; g.appendChild(o); }
         sel.appendChild(g);
       }
-      sel.value=guess(x.detalle||''); if(sel.selectedIndex<0) sel.selectedIndex=0;
+      sel.value=guess(x.detalle||'',x.origen); if(sel.selectedIndex<0) sel.selectedIndex=0;
       const t=document.createElement('td'); t.appendChild(sel);
       const ok=document.createElement('button'); ok.className='btn primary ok'; ok.type='button'; ok.textContent='✓'; ok.setAttribute('aria-label','Agregar');
       ok.addEventListener('click',()=>aceptar(x,sel.value));
@@ -977,6 +979,10 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
       tr.append(d,c,a,t,b); tb.appendChild(tr);
     }
   }
+  $('revAll').addEventListener('click',async()=>{
+    const rows=[...$('revRows').querySelectorAll('tr')];
+    for(const tr of rows) tr.querySelector('.ok').click();
+  });
   async function aceptar(x,v){
     const i=v.indexOf('|'), cuenta=v.slice(0,i), concepto=v.slice(i+1);
     const doc={cuenta,fecha:x.fecha,concepto,lugar:(x.detalle||'').slice(0,60),monto:x.monto,creado:Date.now()};
