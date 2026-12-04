@@ -163,6 +163,11 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
 .sb-head .n{font-family:var(--mono);font-variant-numeric:tabular-nums}
 .sub-box .meter{margin-top:4px}
 .sub-box .hint{margin:4px 0 0}
+.rev table td{vertical-align:middle}
+.rev select{max-width:11rem;padding:4px;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
+.rev .ok{padding:3px 10px}
+.rev .src{font-size:.68rem;color:var(--muted);font-family:var(--mono);margin-right:6px}
+@media (max-width:560px){.rev select{max-width:8rem}}
 </style>
 </head>
 <body>
@@ -179,8 +184,15 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
     <button class="btn" id="next" aria-label="Semana siguiente">→</button>
     <button class="btn" id="today">Esta semana</button>
     <button class="btn" id="reload" title="Actualizar" aria-label="Actualizar">↻</button>
+    <button class="btn" id="subir" title="Subir Excel de Macro o MP" aria-label="Subir Excel de Macro o MP">⬆ Excel</button>
+    <input type="file" id="archivo" accept=".xls,.xlsx,.csv" hidden>
     <span class="status" id="status">Cargando…</span>
   </div>
+
+  <section class="panel rev view-main" id="rev" aria-labelledby="h-rev" hidden>
+    <h2 id="h-rev">Por revisar <span class="pill debt" id="revN"></span></h2>
+    <div class="tablewrap"><table><tbody id="revRows"></tbody></table></div>
+  </section>
 
   <div class="cols view-main">
     <section class="panel" aria-labelledby="h-personal">
@@ -921,13 +933,129 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
 
   window.addEventListener('storage',ev=>{ if(ev.key===KEY){ DATA=loadAll(); notify(); } });
 
+
+  // ---------- Importar: MP automático (api/mp) y Excel de Macro o MP → "Por revisar" ----------
+  // Nothing is counted until it's accepted with ✓; × ignores it. Before DESDE everything is already reconciled.
+  const DESDE='2026-12-02';
+  let imps=[];
+  const OPTS=[['personal','Uso personal'],['macro','Papá (Macro)']];
+  const RULES=[
+    [/ypf|shell|axion|puma|combust|nafta|gnc/i,'personal|Nafta'],
+    [/hipercity|carrefour|disco|almacor|\bvea\b|coto|chango|libertad|super|luckyano|marquez|carnic|verdul/i,'macro|Súper'],
+    [/farmac|grassi/i,'macro|Farmacia'],
+    [/hospital|sanatorio|cl[ií]nica/i,'macro|Salud'],
+    [/urrgut/i,'macro|Almacén'],
+    [/ferreter|bersur|importadora/i,'macro|Ferretería'],
+    [/27327859183|silvina/i,'macro|Psicóloga'],
+    [/pedidos ?ya|rappi|mcdonald|burger|helad|freddo/i,'personal|Comida']
+  ];
+  const guess=t=>{ for(const [re,v] of RULES) if(re.test(t)) return v; return 'personal|Otros'; };
+  const yaCargado=x=>movs.some(m=>Math.abs(m.monto-x.monto)<1 && Math.abs(parse(m.fecha)-parse(x.fecha))<=2*864e5);
+  function renderRev(){
+    const list=imps.filter(x=>x.estado==='pend' && x.fecha>=DESDE && !yaCargado(x)).sort((a,b)=>a.fecha<b.fecha?-1:a.fecha>b.fecha?1:0);
+    $('rev').hidden=!list.length; $('revN').textContent=list.length;
+    const tb=$('revRows'); tb.textContent='';
+    for(const x of list){
+      const tr=document.createElement('tr');
+      const d=document.createElement('td'); d.className='d'; d.textContent=short(parse(x.fecha));
+      const c=document.createElement('td'); const s=document.createElement('span'); s.className='src'; s.textContent=x.origen==='macro'?'Macro':'MP';
+      c.append(s,document.createTextNode(x.detalle||'—'));
+      const a=document.createElement('td'); a.className='n amt'; a.textContent='-'+fmt(x.monto);
+      const sel=document.createElement('select'); sel.setAttribute('aria-label','Dónde va');
+      for(const [cu,lab] of OPTS){
+        const g=document.createElement('optgroup'); g.label=lab;
+        for(const n of (cu==='personal'?['Nafta']:[]).concat(BASE[cu],extra[cu]||[])){ const o=document.createElement('option'); o.value=cu+'|'+n; o.textContent=n; g.appendChild(o); }
+        sel.appendChild(g);
+      }
+      sel.value=guess(x.detalle||''); if(sel.selectedIndex<0) sel.selectedIndex=0;
+      const t=document.createElement('td'); t.appendChild(sel);
+      const ok=document.createElement('button'); ok.className='btn primary ok'; ok.type='button'; ok.textContent='✓'; ok.setAttribute('aria-label','Agregar');
+      ok.addEventListener('click',()=>aceptar(x,sel.value));
+      const no=document.createElement('button'); no.className='del'; no.type='button'; no.textContent='×'; no.setAttribute('aria-label','Ignorar');
+      no.addEventListener('click',()=>marcar(x.id,'ign'));
+      const b=document.createElement('td'); b.style.whiteSpace='nowrap'; b.append(ok,no);
+      tr.append(d,c,a,t,b); tb.appendChild(tr);
+    }
+  }
+  async function aceptar(x,v){
+    const i=v.indexOf('|'), cuenta=v.slice(0,i), concepto=v.slice(i+1);
+    const doc={cuenta,fecha:x.fecha,concepto,lugar:(x.detalle||'').slice(0,60),monto:x.monto,creado:Date.now()};
+    if(cuenta==='personal') doc.medio='mp'; else doc.cobrado=false;
+    await db.collection('movimientos').add(doc); marcar(x.id,'ok'); setStatus('Agregado');
+  }
+  function marcar(id,estado){ const r=DATA.importados&&DATA.importados[id]; if(r){ r.estado=estado; r._t=Date.now(); persist(); } }
+  function importar(rows){
+    const I=DATA.importados=DATA.importados||{}; let n=0;
+    for(const r of rows){
+      if(!r.id||I[r.id]||!(r.monto>0)||!r.fecha||r.fecha<DESDE) continue;
+      if(Object.values(I).some(y=>!y._del&&y.origen===r.origen&&y.fecha===r.fecha&&Math.abs(y.monto-r.monto)<0.01)) continue;
+      I[r.id]={origen:r.origen,fecha:r.fecha,detalle:r.detalle||'',monto:r.monto,estado:'pend',_t:Date.now()}; n++;
+    }
+    if(n) persist(); return n;
+  }
+  let mpRetry=false;
+  async function traerMP(){
+    try{
+      const r=await fetch('api/mp',{cache:'no-store'}); if(!r.ok) return;
+      const j=await r.json();
+      if(j.movs){ const n=importar(j.movs.map(m=>Object.assign({},m,{origen:'mp',id:'mp-'+m.id}))); if(n) setStatus(n+' nuevos de MP'); }
+      if(j.pendiente && !mpRetry){ mpRetry=true; setTimeout(traerMP,90000); }
+    }catch(e){}
+  }
+  // Excel upload (Macro .xls: Fecha / Nro. Transacción / Descripción / Importe; MP .xlsx: RELEASE_DATE / TRANSACTION_TYPE / REFERENCE_ID / TRANSACTION_NET_AMOUNT)
+  const norm=t=>String(t).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().trim();
+  function toIso(v){
+    if(v instanceof Date) return iso(new Date(v.getTime()+6*36e5));
+    if(typeof v==='number'){ const d=new Date(Math.round((v-25569)*864e5)); return iso(new Date(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate())); }
+    const t=String(v), m=t.match(/(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/);
+    if(m){ let y=+m[3]; if(y<100) y+=2000; return y+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0'); }
+    const m2=t.match(/\d{4}-\d{2}-\d{2}/); return m2?m2[0]:'';
+  }
+  const num=v=>typeof v==='number'?v:parseMonto(String(v).replace(/[^\d,.\-]/g,''));
+  function leerExcel(rows){
+    for(let h=0;h<Math.min(rows.length,40);h++){
+      const H=(rows[h]||[]).map(norm), col=k=>H.findIndex(x=>x.startsWith(k));
+      let f=col('fecha'), d=col('descrip'), a=col('importe'), id=H.findIndex(x=>x.includes('transacc')||x.includes('comprobante'));
+      if(f>=0&&d>=0&&a>=0) return conv(rows.slice(h+1),'macro',f,d,a,id);
+      f=col('release_date'); d=col('transaction_type'); a=col('transaction_net_amount'); id=col('reference_id');
+      if(f>=0&&d>=0&&a>=0) return conv(rows.slice(h+1),'mp',f,d,a,id);
+    }
+    return null;
+  }
+  function conv(rows,origen,f,d,a,idc){
+    const out=[], seen={};
+    for(const r of rows){
+      const fecha=toIso(r[f]), v=num(r[a]); if(!fecha||!(v<0)) continue;
+      const detalle=String(r[d]).replace(/\s+/g,' ').trim(), monto=Math.round(-v*100)/100;
+      let key=idc>=0&&String(r[idc]).trim()?String(r[idc]).trim():fecha+'|'+detalle+'|'+monto;
+      seen[key]=(seen[key]||0)+1; if(seen[key]>1) key+='#'+seen[key];
+      out.push({id:origen+'-'+key,origen,fecha,detalle,monto});
+    }
+    return out;
+  }
+  $('subir').addEventListener('click',()=>$('archivo').click());
+  $('archivo').addEventListener('change',async e=>{
+    const f=e.target.files[0]; e.target.value=''; if(!f) return;
+    setStatus('Leyendo…');
+    try{
+      if(!window.XLSX) await new Promise((ok,no)=>{ const s=document.createElement('script'); s.src='https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js'; s.onload=ok; s.onerror=no; document.head.appendChild(s); });
+      const wb=XLSX.read(await f.arrayBuffer(),{cellDates:true,raw:/\.csv$/i.test(f.name)});
+      let out=null;
+      for(const n of wb.SheetNames){ out=leerExcel(XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:''})); if(out) break; }
+      if(!out){ setStatus('No reconocí el archivo.',true); return; }
+      const n=importar(out); setStatus(n?n+' para revisar':'Nada nuevo');
+    }catch(err){ setStatus('No se pudo leer el archivo.',true); }
+  });
+
   (async()=>{
     db = localDb;
-    db.collection('movimientos').onSnapshot(s=>{ movs=s.docs.map(d=>Object.assign({id:d.id},d.data())); render(); },
+    db.collection('movimientos').onSnapshot(s=>{ movs=s.docs.map(d=>Object.assign({id:d.id},d.data())); render(); renderRev(); },
       ()=>{});
     db.doc('config/conceptos').onSnapshot(s=>{ const d=s.exists?s.data():{}; extra={personal:d.personal||[],macro:d.macro||[],sueldo:d.sueldo||[]}; fillSelect('personal'); fillSelect('macro'); fillSelect('sueldo'); },
       ()=>{});
+    db.collection('importados').onSnapshot(s=>{ imps=s.docs.map(d=>Object.assign({id:d.id},d.data())); renderRev(); },()=>{});
     sync();
+    traerMP();
   })();
 })();
 </script>
