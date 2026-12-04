@@ -449,7 +449,8 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
   function drawSemana(){ const ok=!!semData.subs; $('pSubsChk').checked=ok; $('pSubs').classList.toggle('done',ok);
     const pk=!!semData.pelu; $('pPeluChk').checked=pk; $('pPelu').classList.toggle('done',pk);
     const efQ=(semData.efectivo||0)-pGEft, inp=$('pEfectivo'); if(document.activeElement!==inp) inp.value=fmt(efQ);
-    inp.style.color=efQ<0?'var(--debt)':''; const mq=pQueda-efQ;
+    inp.style.color=efQ<0?'var(--debt)':''; const pend=(semData.subs?0:3000)+(semData.pelu?0:3750), mq=pQueda-efQ+pend;
+    $('pTotal').textContent=fmt(pQueda+pend); $('pTotal').className='big'+(pQueda+pend<0?' neg':'');
     $('pSaldo').textContent=fmt(mq); $('pSaldo').className='big '+(mq<0?'neg':'pos'); }
   $('pEfectivo').addEventListener('change',async e=>{
     const v=parseMonto(e.target.value); const ef=(v>0?v:0)+pGEft;
