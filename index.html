@@ -56,6 +56,7 @@ button,select,input{font:inherit;color:inherit}
 .pill{display:inline-block;font-size:.78rem;padding:2px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-weight:500}
 .pill.debt{background:var(--debt-soft);color:var(--debt)}
 form.add{display:grid;grid-template-columns:9.5rem 1fr 7rem;gap:8px}
+form.add.nafta{grid-template-columns:9.5rem 1fr}
 form.add .row2{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap}
 form.add .row2 input{flex:1;min-width:8rem;width:auto}
 [hidden]{display:none!important}
@@ -174,12 +175,8 @@ input,select{padding:9px 10px}
         <div class="meter" id="pMeter"><i style="width:0%"></i></div>
         <p class="hint" id="pResumen"></p>
       </div>
-      <label class="remind" id="pSubs" hidden><input type="checkbox" id="pSubsChk"> Pasá <b>$3.000</b> a Suscripciones</label>
-      <div class="sub-box" id="pNafta" hidden>
-        <div class="sb-head"><span>Nafta</span><span class="n" id="nSaldo">$30.000</span></div>
-        <div class="meter" id="nMeter"><i style="width:0%"></i></div>
-        <p class="hint" id="nResumen"></p>
-      </div>
+      <label class="remind" id="pSubs" hidden><input type="checkbox" id="pSubsChk"><span>Pasá <b>$3.000</b> a Suscripciones</span></label>
+
       <form class="add" id="fPersonal" data-cuenta="personal">
         <input type="date" id="pFecha" aria-label="Fecha" required>
         <select class="concept" id="pCat" aria-label="Concepto"></select>
@@ -234,6 +231,31 @@ input,select{padding:9px 10px}
       </div>
     </section>
 
+
+    <section class="panel" aria-labelledby="h-nafta" id="pNafta" hidden>
+      <div>
+        <h2 id="h-nafta">Nafta <span class="pill">semanal</span></h2>
+      </div>
+      <div>
+        <div class="eyebrow">Te queda</div>
+        <div class="big pos" id="nSaldo">$30.000</div>
+        <div class="meter" id="nMeter"><i style="width:0%"></i></div>
+        <p class="hint" id="nResumen"></p>
+      </div>
+      <form class="add nafta" id="fNafta" data-cuenta="personal" data-k="n">
+        <input type="hidden" id="nCat" value="Nafta">
+        <input type="date" id="nFecha" aria-label="Fecha" required>
+        <input type="text" class="money" id="nMonto" placeholder="Monto" inputmode="decimal" autocomplete="off" aria-label="Monto" required>
+        <div class="row2">
+          <input id="nLugar" placeholder="Detalle (opcional)" aria-label="Detalle" maxlength="60">
+          <button class="btn primary" type="submit">Agregar</button>
+        </div>
+      </form>
+      <div class="tablewrap"><table>
+        <thead><tr><th>Fecha</th><th>Detalle</th><th class="n">Monto</th><th class="n">Queda</th><th>Devuelto</th><th></th></tr></thead>
+        <tbody id="nRows"></tbody>
+      </table></div>
+    </section>
     <section class="panel" aria-labelledby="h-sueldo" hidden>
       <div>
         <h2 id="h-sueldo">Gastos del sueldo <span class="pill">Macro</span></h2>
@@ -403,7 +425,7 @@ input,select{padding:9px 10px}
   function render(){
     const ws=iso(cur), weD=addDays(cur,6), we=iso(weD);
     $('weekLabel').textContent = 'Mié '+short(cur)+' al mar '+short(weD);
-    for(const id of ['pFecha','mFecha','sFecha']){ const el=$(id); el.min=ws; el.max=we; if(!el.value||el.value<ws||el.value>we) el.value=defaultDate(); }
+    for(const id of ['pFecha','mFecha','sFecha','nFecha']){ const el=$(id); el.min=ws; el.max=we; if(!el.value||el.value<ws||el.value>we) el.value=defaultDate(); }
 
     // Personal. From week 2/12/2026: 130.000 = 97.000 personal + 30.000 nafta + 3.000 suscripciones
     const p=rowsFor('personal',ws,we), PAPA=papa(ws), split=ws>='2026-12-02';
@@ -417,12 +439,13 @@ input,select{padding:9px 10px}
     $('pSubs').hidden=!split; $('pNafta').hidden=!split;
     if(split){
       const ng=p.filter(m=>!m.cobrado&&isN(m)).reduce((t,m)=>t+m.monto,0), nq=NAFTA-ng;
-      $('nSaldo').textContent=fmt(nq); $('nSaldo').className='n '+(nq<0?'neg':'pos');
+      $('nSaldo').textContent=fmt(nq); $('nSaldo').className='big '+(nq<0?'neg':'pos');
       const nm=$('nMeter'); nm.classList.toggle('over',nq<0); nm.firstElementChild.style.width=Math.min(100,ng/NAFTA*100)+'%';
-      $('nResumen').textContent = nq<0 ? 'Gastaste '+fmt(ng)+': te pasaste '+fmt(-nq)+'.' : 'Gastaste '+fmt(ng)+' de '+fmt(NAFTA)+(nq>0?' · lo que sobra va a Paracaídas':'')+'.';
+      $('nResumen').textContent = nq<0 ? 'Te pasaste '+fmt(-nq)+' de '+fmt(NAFTA)+'.' : 'Gastaste '+fmt(ng)+' de '+fmt(NAFTA)+'.'+(nq>0?' Lo que sobre va a Paracaídas.':'');
+      renderTable($('nRows'),p.filter(isN),NAFTA,'personal');
       renderSemana(ws);
     }
-    renderTable($('pRows'),p,split?{p:PB,n:NAFTA,key:m=>isN(m)?'n':'p'}:PAPA,'personal');
+    renderTable($('pRows'),split?p.filter(m=>!isN(m)):p,split?PB:PAPA,'personal');
 
     // Macro: what papá owes, this week + unpaid from earlier weeks (kept until cobrado)
     const m=rowsFor('macro',ws,we), total=m.reduce((s,x)=>s+x.monto,0);
@@ -456,7 +479,7 @@ input,select{padding:9px 10px}
 
   async function add(e){
     e.preventDefault();
-    const f=e.currentTarget, c=f.dataset.cuenta, k=KEY_OF[c];
+    const f=e.currentTarget, c=f.dataset.cuenta, k=f.dataset.k||KEY_OF[c];
     const monto=parseMonto($(k+'Monto').value);
     const concepto=$(k+'Cat').value;
     if(!db){ setStatus('No se puede guardar: tu navegador no permite guardar.',true); return; }
@@ -474,7 +497,7 @@ input,select{padding:9px 10px}
 
   // Conceptos: the fixed ones plus the ones created on the page (db doc config/conceptos)
   const NEW='__nuevo__';
-  const BASE={personal:['Nafta','Comida','Salidas','Regalos','Otros'],
+  const BASE={personal:['Comida','Salidas','Regalos','Otros'],
               sueldo:['Ropa','Deporte','Suplementos','Camping','Tecnología','Otros'],
               macro:['Súper','Almacén','Ferretería','Salud','Farmacia','Psicóloga','Kinesiólogo','Otros necesarios']};
   let extra={personal:[],macro:[],sueldo:[]};
@@ -661,6 +684,7 @@ input,select{padding:9px 10px}
   }
 
   $('fPersonal').addEventListener('submit',add);
+  $('fNafta').addEventListener('submit',add);
   $('fMacro').addEventListener('submit',add);
   $('fSueldo').addEventListener('submit',add);
   $('prev').addEventListener('click',()=>{cur=addDays(cur,-7);render();});
