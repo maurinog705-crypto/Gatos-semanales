@@ -549,7 +549,8 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
     if(!(monto>0)) return;
     const doc={cuenta:c,fecha:$(k+'Fecha').value,concepto,lugar:$(k+'Lugar').value.trim(),monto,creado:Date.now()};
     if(k==='p') doc.medio=$('pMedio').textContent==='EFT'?'eft':'mp';
-    try{ await db.collection('movimientos').add(doc); $(k+'Lugar').value=''; $(k+'Monto').value=''; $(k+'Monto').focus(); setStatus('Guardado'); }
+    try{ await db.collection('movimientos').add(doc); $(k+'Lugar').value=''; $(k+'Monto').value=''; if(k==='p'&&concepto==='Nafta'&&!$('pNafta').hidden){ setStatus('Guardado en Nafta'); $('pNafta').scrollIntoView({behavior:'smooth',block:'start'}); }
+      else { $(k+'Monto').focus(); setStatus('Guardado'); } }
     catch(err){ setStatus('No se guardó ('+(err&&err.code||'error')+'). Probá de nuevo.',true); }
   }
 
