@@ -300,13 +300,14 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
         <tbody id="nRows"></tbody>
       </table></div>
     </section>
-    <section class="panel" aria-labelledby="h-sueldo" hidden>
+    <section class="panel" aria-labelledby="h-sueldo">
       <div>
         <h2 id="h-sueldo">Gastos del sueldo <span class="pill">Macro</span></h2>
       </div>
       <div>
         <div class="eyebrow">Gastado esta semana</div>
         <div class="big" id="sSaldo">$0</div>
+        <div class="eyebrow" id="sMes"></div>
       </div>
       <form class="add" id="fSueldo" data-cuenta="sueldo">
         <input type="date" id="sFecha" aria-label="Fecha" required>
@@ -323,7 +324,7 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
         </div>
       </form>
       <div class="tablewrap"><table>
-        <thead><tr><th>Fecha</th><th>Concepto</th><th class="n">Monto</th><th class="n">Total</th><th>Cobrado</th><th></th></tr></thead>
+        <thead><tr><th>Fecha</th><th>Concepto</th><th class="n">Monto</th><th class="n">Total</th><th></th></tr></thead>
         <tbody id="sRows"></tbody>
       </table></div>
     </section>
@@ -409,7 +410,7 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
 
   function renderTable(tbody, rows, start, cuenta){
     tbody.textContent='';
-    const macro = cuenta==='macro', chk = true;
+    const macro = cuenta==='macro', chk = cuenta!=='sueldo';
     if(!rows.length){
       const tr=document.createElement('tr'), td=document.createElement('td');
       td.colSpan=chk?6:5; td.className='empty';
@@ -418,7 +419,7 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
     }
     const multi=typeof start==='object', bals=multi?Object.assign({},start):null; let bal=multi?0:start;
     for(const m of rows){
-      const paid = chk && !!m.cobrado;
+      const paid = !!m.cobrado;
       if(multi){ const k=start.key(m); if(!paid) bals[k]-=m.monto; bal=bals[k]; } else if(!paid) bal -= m.monto;
       const tr=document.createElement('tr'); if(paid) tr.className='paid'; else if(m._old) tr.className='old';
       const d=document.createElement('td'); d.className='d'; d.textContent=short(parse(m.fecha));
@@ -523,6 +524,7 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
     const sr=rowsFor('sueldo',ws,we), sg=sr.filter(x=>!x.cobrado).reduce((t,x)=>t+x.monto,0);
     $('sSaldo').textContent=fmt(sg);
     renderTable($('sRows'),sr,0,'sueldo');
+    { const md=ws.slice(0,7), mt=movs.filter(x=>x.cuenta==='sueldo'&&!x.cobrado&&x.fecha.slice(0,7)===md).reduce((t,x)=>t+x.monto,0); $('sMes').textContent='En el mes: '+fmt(mt); }
 
     const nextWed = addDays(cur,7);
     const st=$('settle'), btn=$('settleBtn'), allPend=old.map(x=>Object.getPrototypeOf(x)).concat(pend);
@@ -681,7 +683,7 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
     const tiles=[
       ['Uso personal', fmt(P), scope==='semana' ? (P<=PAPA?'Te sobran '+fmt(PAPA-P):'Te pasaste '+fmt(P-PAPA)) : 'De '+fmt(recibido)+' recibidos ('+wednesdays(start, lastDay)+' miércoles'+(scope==='anio'&&start>from?' desde que empezaste':'')+')'],
       ['Macro (para papá)', fmt(M), M ? 'Falta cobrar '+fmt(sum(mac.filter(m=>!m.cobrado))) : 'sin gastos'],
-      sue.length?['Sueldo', fmt(S), sue.length+' gasto'+(sue.length===1?'':'s')]:null,
+      sue.length?['Gastos del sueldo', fmt(S), sue.length+' gasto'+(sue.length===1?'':'s')]:null,
       ['Total gastado', fmt(T), rows.length+' gasto'+(rows.length===1?'':'s')],
       ['Promedio por día', days?fmt(T/days):'$0', days?'en '+days+' día'+(days===1?'':'s'):'sin días todavía'],
       ['Gasto más grande', big?fmt(big.monto):'—', big?(big.concepto+(big.lugar?' · '+big.lugar:'')):'sin gastos'],
