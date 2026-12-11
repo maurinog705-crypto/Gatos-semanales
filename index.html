@@ -56,7 +56,6 @@ button,select,input{font:inherit;color:inherit}
 .pill{display:inline-block;font-size:.78rem;padding:2px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-weight:500}
 .pill.debt{background:var(--debt-soft);color:var(--debt)}
 form.add{display:grid;grid-template-columns:9.5rem 1fr 7rem;gap:8px}
-form.add.nafta{grid-template-columns:9.5rem 1fr}
 form.add .row2{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap}
 form.add .row2 input{flex:1;min-width:8rem;width:auto}
 [hidden]{display:none!important}
@@ -278,30 +277,6 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
     </section>
 
 
-    <section class="panel" aria-labelledby="h-nafta" id="pNafta" hidden>
-      <div>
-        <h2 id="h-nafta">Nafta <span class="pill">semanal</span></h2>
-      </div>
-      <div>
-        <div class="eyebrow">Te queda</div>
-        <div class="big pos" id="nSaldo">$30.000</div>
-        <div class="meter" id="nMeter"><i style="width:0%"></i></div>
-        <p class="hint" id="nResumen"></p>
-      </div>
-      <form class="add nafta" id="fNafta" data-cuenta="personal" data-k="n">
-        <input type="hidden" id="nCat" value="Nafta">
-        <input type="date" id="nFecha" aria-label="Fecha" required>
-        <input type="text" class="money" id="nMonto" placeholder="Monto" inputmode="decimal" autocomplete="off" aria-label="Monto" required>
-        <div class="row2">
-          <input id="nLugar" placeholder="Detalle (opcional)" aria-label="Detalle" maxlength="60">
-          <button class="btn primary" type="submit">Agregar</button>
-        </div>
-      </form>
-      <div class="tablewrap"><table>
-        <thead><tr><th>Fecha</th><th>Detalle</th><th class="n">Monto</th><th class="n">Queda</th><th>Devuelto</th><th></th></tr></thead>
-        <tbody id="nRows"></tbody>
-      </table></div>
-    </section>
     <section class="panel" aria-labelledby="h-sueldo">
       <div>
         <h2 id="h-sueldo">Gastos del sueldo <span class="pill">Macro</span></h2>
@@ -461,11 +436,16 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
     if(db && k!==semKey){ semKey=k; db.doc('config/'+k).onSnapshot(s=>{ if(semKey!==k) return; semData=(s.exists&&s.data())||{}; drawSemana(); },()=>{}); }
     drawSemana();
   }
+  // Cash: what was left the week before carries over; starting cash = set for the week, else the carry
+  const prevW=ws=>iso(addDays(parse(ws),-7));
+  const efCarry=(ws,n=0)=>(!db||ws<='2026-12-02'||n>60)?0:Math.max(0,efStart(prevW(ws),n+1)-eftSpent(prevW(ws)));
+  function efStart(ws,n=0){ if(!db) return 0; const d=(DATA.config||{})['semana-'+ws]; return (d&&d.efectivo!=null)?d.efectivo:efCarry(ws,n); }
+  const eftSpent=ws=>rowsFor('personal',ws,iso(addDays(parse(ws),6))).filter(m=>!m.cobrado&&m.medio==='eft').reduce((t,m)=>t+m.monto,0);
   function drawSemana(){ const ok=!!semData.subs; $('pSubsChk').checked=ok; $('pSubs').classList.toggle('done',ok);
     const pk=!!semData.pelu; $('pPeluChk').checked=pk; $('pPelu').classList.toggle('done',pk);
-    const efQ=(semData.efectivo||0)-pGEft, inp=$('pEfectivo'); if(document.activeElement!==inp) inp.value=fmt(efQ);
-    inp.style.color=efQ<0?'var(--debt)':''; const pend=(semData.subs?0:3000)+(semData.pelu?0:3750), mq=pQueda-efQ+pend;
-    $('pTotal').textContent=fmt(pQueda+pend); $('pTotal').className='big'+(pQueda+pend<0?' neg':'');
+    const efQ=efStart(semKey.slice(7))-pGEft, inp=$('pEfectivo'); if(document.activeElement!==inp) inp.value=fmt(efQ);
+    inp.style.color=efQ<0?'var(--debt)':''; const pend=(semData.subs?0:3000)+(semData.pelu?0:3750), tot=pQueda+pend+efCarry(semKey.slice(7)), mq=tot-efQ;
+    $('pTotal').textContent=fmt(tot); $('pTotal').className='big'+(tot<0?' neg':'');
     $('pSaldo').textContent=fmt(mq); $('pSaldo').className='big '+(mq<0?'neg':'pos'); }
   $('pEfectivo').addEventListener('change',async e=>{
     const v=parseMonto(e.target.value); const ef=(v>0?v:0)+pGEft;
@@ -488,29 +468,23 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
   function render(){
     const ws=iso(cur), weD=addDays(cur,6), we=iso(weD);
     $('weekLabel').textContent = 'Mié '+short(cur)+' al mar '+short(weD);
-    for(const id of ['pFecha','mFecha','sFecha','nFecha']){ const el=$(id); el.min=ws; el.max=we; if(!el.value||el.value<ws||el.value>we) el.value=defaultDate(); }
+    for(const id of ['pFecha','mFecha','sFecha']){ const el=$(id); el.min=ws; el.max=we; if(!el.value||el.value<ws||el.value>we) el.value=defaultDate(); }
 
-    // Personal. From week 2/12/2026: 130.000 = 93.250 personal + 30.000 nafta + 3.000 suscripciones + 3.750 peluquería
+    // Personal. From week 2/12/2026: 130.000 = 123.250 personal (nafta incl.) + 3.000 suscripciones + 3.750 peluquería
     const p=rowsFor('personal',ws,we), PAPA=papa(ws), split=ws>='2026-12-02';
-    const isN=m=>split && m.concepto==='Nafta';
-    const SUBS=3000, PELU=ws>='2026-12-02'?3750:0, NAFTA=30000, PB=split?PAPA-SUBS-PELU-NAFTA:PAPA;
-    const pg=p.filter(m=>!m.cobrado&&!isN(m)).reduce((t,m)=>t+m.monto,0), pq=PB-pg;
+    const SUBS=3000, PELU=ws>='2026-12-02'?3750:0, PB=split?PAPA-SUBS-PELU:PAPA;
+    const pg=p.filter(m=>!m.cobrado).reduce((t,m)=>t+m.monto,0), pq=PB-pg;
     $('pSaldo').textContent=fmt(pq); $('pSaldo').className='big '+(pq<0?'neg':'pos');
     const meter=$('pMeter'); meter.classList.toggle('over',pq<0);
     meter.firstElementChild.style.width=Math.min(100,pg/PB*100)+'%';
     $('pResumen').textContent = pq<0 ? 'Te pasaste '+fmt(-pq)+' de '+fmt(PB)+'.' : 'Gastaste '+fmt(pg)+' de '+fmt(PB)+'.';
-    $('pSubs').hidden=!split; $('pPelu').hidden=!split; $('pNafta').hidden=!split; $('pCash').hidden=!split; $('pTotBox').hidden=!split; pQueda=pq; $('pTotal').textContent=fmt(pq); $('pTotal').className='big'+(pq<0?' neg':'');
-    pGEft=split?p.filter(m=>!m.cobrado&&!isN(m)&&m.medio==='eft').reduce((t,m)=>t+m.monto,0):0;
+    $('pSubs').hidden=!split; $('pPelu').hidden=!split; $('pCash').hidden=!split; $('pTotBox').hidden=!split; pQueda=pq; $('pTotal').textContent=fmt(pq); $('pTotal').className='big'+(pq<0?' neg':'');
+    pGEft=split?p.filter(m=>!m.cobrado&&m.medio==='eft').reduce((t,m)=>t+m.monto,0):0;
     $('pLbl').textContent=split?'Te queda en MP':'Te queda';
     if(split){
-      const ng=p.filter(m=>!m.cobrado&&isN(m)).reduce((t,m)=>t+m.monto,0), nq=NAFTA-ng;
-      $('nSaldo').textContent=fmt(nq); $('nSaldo').className='big '+(nq<0?'neg':'pos');
-      const nm=$('nMeter'); nm.classList.toggle('over',nq<0); nm.firstElementChild.style.width=Math.min(100,ng/NAFTA*100)+'%';
-      $('nResumen').textContent = nq<0 ? 'Te pasaste '+fmt(-nq)+' de '+fmt(NAFTA)+'.' : 'Gastaste '+fmt(ng)+' de '+fmt(NAFTA)+'.'+(nq>0?' Lo que sobre va a Paracaídas.':'');
-      renderTable($('nRows'),p.filter(isN),NAFTA,'personal');
       renderSemana(ws);
     }
-    renderTable($('pRows'),split?p.filter(m=>!isN(m)):p,split?PB:PAPA,'personal');
+    renderTable($('pRows'),p,split?PB:PAPA,'personal');
 
     // Macro: what papá owes, this week + unpaid from earlier weeks (kept until cobrado)
     const m=rowsFor('macro',ws,we), total=m.reduce((s,x)=>s+x.monto,0);
@@ -564,7 +538,7 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
 
   // Conceptos: the fixed ones plus the ones created on the page (db doc config/conceptos)
   const NEW='__nuevo__';
-  const BASE={personal:['Comida','Salidas','Regalos','Otros'],
+  const BASE={personal:['Nafta','Comida','Salidas','Regalos','Otros'],
               sueldo:['Ropa','Deporte','Suplementos','Camping','Tecnología','Otros'],
               macro:['Súper','Almacén','Ferretería','Salud','Farmacia','Psicóloga','Kinesiólogo','Otros necesarios']};
   let extra={personal:[],macro:[],sueldo:[]};
@@ -754,7 +728,6 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
 
   $('fPersonal').addEventListener('submit',add);
   $('pMedio').addEventListener('click',e=>{ const b=e.currentTarget, eft=b.textContent==='MP'; b.textContent=eft?'EFT':'MP'; b.classList.toggle('eft',eft); });
-  $('fNafta').addEventListener('submit',add);
   $('fMacro').addEventListener('submit',add);
   $('fSueldo').addEventListener('submit',add);
   $('prev').addEventListener('click',()=>{cur=addDays(cur,-7);render();});
@@ -970,7 +943,7 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
       const sel=document.createElement('select'); sel.setAttribute('aria-label','Dónde va');
       for(const [cu,lab] of OPTS){
         const g=document.createElement('optgroup'); g.label=lab;
-        for(const n of (cu==='personal'?['Nafta']:[]).concat(BASE[cu],extra[cu]||[])){ const o=document.createElement('option'); o.value=cu+'|'+n; o.textContent=n; g.appendChild(o); }
+        for(const n of BASE[cu].concat(extra[cu]||[])){ const o=document.createElement('option'); o.value=cu+'|'+n; o.textContent=n; g.appendChild(o); }
         sel.appendChild(g);
       }
       sel.value=guess(x.detalle||'',x.origen); if(sel.selectedIndex<0) sel.selectedIndex=0;
