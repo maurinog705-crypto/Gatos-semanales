@@ -217,8 +217,7 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
         <div class="meter" id="pMeter"><i style="width:0%"></i></div>
         <p class="hint" id="pResumen"></p>
       </div>
-      <label class="remind" id="pSubs" hidden><input type="checkbox" id="pSubsChk"><span>Pasá <b>$3.000</b> a Suscripciones</span></label>
-      <label class="remind" id="pPelu" hidden><input type="checkbox" id="pPeluChk"><span>Pasá <b>$3.750</b> a Peluquería</span></label>
+      <label class="remind" id="pMes" hidden><input type="checkbox" id="pMesChk"><span>Inicio de mes: pasá <b>$27.000</b> a reservas (Suscripciones $12.000 · Peluquería $15.000)</span></label>
 
       <form class="add" id="fPersonal" data-cuenta="personal">
         <input type="date" id="pFecha" aria-label="Fecha" required>
@@ -279,7 +278,7 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
 
     <section class="panel" aria-labelledby="h-sueldo">
       <div>
-        <h2 id="h-sueldo">Gastos del sueldo <span class="pill">Macro</span></h2>
+        <h2 id="h-sueldo">Gastos del emprendimiento <span class="pill">Macro</span></h2>
       </div>
       <div>
         <div class="eyebrow">Gastado esta semana</div>
@@ -441,10 +440,9 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
   const efCarry=(ws,n=0)=>(!db||ws<='2026-12-02'||n>60)?0:Math.max(0,efStart(prevW(ws),n+1)-eftSpent(prevW(ws)));
   function efStart(ws,n=0){ if(!db) return 0; const d=(DATA.config||{})['semana-'+ws]; return (d&&d.efectivo!=null)?d.efectivo:efCarry(ws,n); }
   const eftSpent=ws=>rowsFor('personal',ws,iso(addDays(parse(ws),6))).filter(m=>!m.cobrado&&m.medio==='eft').reduce((t,m)=>t+m.monto,0);
-  function drawSemana(){ const ok=!!semData.subs; $('pSubsChk').checked=ok; $('pSubs').classList.toggle('done',ok);
-    const pk=!!semData.pelu; $('pPeluChk').checked=pk; $('pPelu').classList.toggle('done',pk);
+  function drawSemana(){
     const efQ=efStart(semKey.slice(7))-pGEft, inp=$('pEfectivo'); if(document.activeElement!==inp) inp.value=fmt(efQ);
-    inp.style.color=efQ<0?'var(--debt)':''; const pend=(semData.subs?0:3000)+(semData.pelu?0:3750), tot=pQueda+pend+efCarry(semKey.slice(7)), mq=tot-efQ;
+    inp.style.color=efQ<0?'var(--debt)':''; const tot=pQueda+efCarry(semKey.slice(7)), mq=tot-efQ;
     $('pTotal').textContent=fmt(tot); $('pTotal').className='big'+(tot<0?' neg':'');
     $('pSaldo').textContent=fmt(mq); $('pSaldo').className='big '+(mq<0?'neg':'pos'); }
   $('pEfectivo').addEventListener('change',async e=>{
@@ -452,13 +450,21 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
     semData=Object.assign({},semData,{efectivo:ef}); drawSemana();
     try{ await db.doc('config/'+semKey).set(semData); }catch(err){ setStatus('No se pudo guardar. Probá de nuevo.',true); }
   });
-  $('pPeluChk').addEventListener('change',async e=>{
-    semData=Object.assign({},semData,{pelu:e.target.checked}); drawSemana();
-    try{ await db.doc('config/'+semKey).set(semData); }catch(err){ setStatus('No se pudo guardar. Probá de nuevo.',true); }
-  });
-  $('pSubsChk').addEventListener('change',async e=>{
-    semData=Object.assign({},semData,{subs:e.target.checked}); drawSemana();
-    try{ await db.doc('config/'+semKey).set(semData); }catch(err){ setStatus('No se pudo guardar. Probá de nuevo.',true); }
+  // Monthly reminder: on the 1st papá's money for the month is in, so subs + pelu go to their reserves once.
+  // Marks the same "Apartado" boxes as the Gastos fijos panel (config/fijos-YYYY-MM).
+  let mesKey='', mesData={};
+  function renderMes(ws){
+    const we=iso(addDays(parse(ws),6)), k='fijos-'+we.slice(0,7);
+    $('pMes').hidden=!db || ws<'2026-12-30';
+    if(!db) return;
+    if(k!==mesKey){ mesKey=k; db.doc('config/'+k).onSnapshot(s=>{ if(mesKey!==k) return; mesData=(s.exists&&s.data())||{}; drawMes(); },()=>{}); }
+    drawMes();
+  }
+  function drawMes(){ const ok=mesData.ok||{}, done=!!(ok.subs&&ok.pelu); $('pMesChk').checked=done; $('pMes').classList.toggle('done',done); }
+  $('pMesChk').addEventListener('change',async e=>{
+    const v=e.target.checked; mesData={ok:Object.assign({},mesData.ok,{subs:v,pelu:v}),off:mesData.off||{}}; drawMes();
+    if(mesKey===fijosKey){ fijosOk=mesData.ok; drawFijos(); }
+    try{ await db.doc('config/'+mesKey).set(mesData); }catch(err){ setStatus('No se pudo guardar. Probá de nuevo.',true); }
   });
   // Resumen in its own view
   function setView(){ const st=location.hash==='#resumen'; document.body.classList.toggle('show-stats',st); $('viewBtn').textContent=st?'← Volver':'Resumen'; }
@@ -470,7 +476,7 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
     $('weekLabel').textContent = 'Mié '+short(cur)+' al mar '+short(weD);
     for(const id of ['pFecha','mFecha','sFecha']){ const el=$(id); el.min=ws; el.max=we; if(!el.value||el.value<ws||el.value>we) el.value=defaultDate(); }
 
-    // Personal. From week 2/12/2026: 130.000 = 123.250 personal (nafta incl.) + 3.000 suscripciones + 3.750 peluquería
+    // Personal. From week 2/12/2026: 130.000 = 123.250 personal (nafta incl.); subs 12.000 + pelu 15.000 go to reserves once a month (see renderMes)
     const p=rowsFor('personal',ws,we), PAPA=papa(ws), split=ws>='2026-12-02';
     const SUBS=3000, PELU=ws>='2026-12-02'?3750:0, PB=split?PAPA-SUBS-PELU:PAPA;
     const pg=p.filter(m=>!m.cobrado).reduce((t,m)=>t+m.monto,0), pq=PB-pg;
@@ -478,12 +484,12 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
     const meter=$('pMeter'); meter.classList.toggle('over',pq<0);
     meter.firstElementChild.style.width=Math.min(100,pg/PB*100)+'%';
     $('pResumen').textContent = pq<0 ? 'Te pasaste '+fmt(-pq)+' de '+fmt(PB)+'.' : 'Gastaste '+fmt(pg)+' de '+fmt(PB)+'.';
-    $('pSubs').hidden=!split; $('pPelu').hidden=!split; $('pCash').hidden=!split; $('pTotBox').hidden=!split; pQueda=pq; $('pTotal').textContent=fmt(pq); $('pTotal').className='big'+(pq<0?' neg':'');
+    $('pCash').hidden=!split; $('pTotBox').hidden=!split; pQueda=pq; $('pTotal').textContent=fmt(pq); $('pTotal').className='big'+(pq<0?' neg':'');
     pGEft=split?p.filter(m=>!m.cobrado&&m.medio==='eft').reduce((t,m)=>t+m.monto,0):0;
     $('pLbl').textContent=split?'Te queda en MP':'Te queda';
     if(split){
-      renderSemana(ws);
-    }
+      renderSemana(ws); renderMes(ws);
+    } else $('pMes').hidden=true;
     renderTable($('pRows'),p,split?PB:PAPA,'personal');
 
     // Macro: what papá owes, this week + unpaid from earlier weeks (kept until cobrado)
@@ -583,7 +589,7 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
 
   // ---------- Gastos fijos del mes (checkbox "Apartado" per month in config/fijos-YYYY-MM) ----------
   const FIJOS=[
-    ['Del sueldo',[['entreno','Planes de entrenamiento',85000],['iol','IOL (USD 100)',170000],['gpt','ChatGPT (USD 20)',45000]]],
+    ['Del emprendimiento',[['entreno','Planes de entrenamiento',85000],['iol','IOL (USD 100)',170000],['gpt','ChatGPT (USD 20)',45000]]],
     ['De la plata semanal',[['nafta','Nafta',120000],['subs','Suscripciones',12000],['pelu','Peluquería',15000]]],
     ['Se los cobrás a papá',[['psico','Psicóloga',80000],['wifi','Wifi',35000],['gym','Gym (~150.000 c/4 meses)',37500],['vacunas','Vacunas',83000],['prote','Proteína',84500]]]
   ];
@@ -608,7 +614,7 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
         const ok=!!fijosOk[id]; if(!ok) falta+=v;
         const tr=document.createElement('tr'); if(ok) tr.className='paid';
         tr.innerHTML='<td>'+esc(n)+'</td><td class="n amt">'+fmt(v)+'</td><td class="chk"><input type="checkbox" aria-label="Apartado"'+(ok?' checked':'')+'></td><td><button class="del" type="button" title="Quitar este mes" aria-label="Quitar">×</button></td>';
-        tr.querySelector('input').addEventListener('change',e=>{ fijosOk=Object.assign({},fijosOk,{[id]:e.target.checked}); drawFijos(); saveFijos(); });
+        tr.querySelector('input').addEventListener('change',e=>{ fijosOk=Object.assign({},fijosOk,{[id]:e.target.checked}); drawFijos(); saveFijos(); if(mesKey===fijosKey){ mesData={ok:fijosOk,off:fijosOff}; drawMes(); } });
         tr.querySelector('.del').addEventListener('click',()=>{ fijosOff=Object.assign({},fijosOff,{[id]:true}); drawFijos(); saveFijos(); });
         tb.appendChild(tr);
       }
@@ -659,7 +665,7 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
     const tiles=[
       ['Uso personal', fmt(P), scope==='semana' ? (P<=PAPA?'Te sobran '+fmt(PAPA-P):'Te pasaste '+fmt(P-PAPA)) : 'De '+fmt(recibido)+' recibidos ('+wednesdays(start, lastDay)+' miércoles'+(scope==='anio'&&start>from?' desde que empezaste':'')+')'],
       ['Macro (para papá)', fmt(M), M ? 'Falta cobrar '+fmt(sum(mac.filter(m=>!m.cobrado))) : 'sin gastos'],
-      sue.length?['Gastos del sueldo', fmt(S), sue.length+' gasto'+(sue.length===1?'':'s')]:null,
+      sue.length?['Gastos del emprendimiento', fmt(S), sue.length+' gasto'+(sue.length===1?'':'s')]:null,
       ['Total gastado', fmt(T), rows.length+' gasto'+(rows.length===1?'':'s')],
       ['Promedio por día', days?fmt(T/days):'$0', days?'en '+days+' día'+(days===1?'':'s'):'sin días todavía'],
       ['Gasto más grande', big?fmt(big.monto):'—', big?(big.concepto+(big.lugar?' · '+big.lugar:'')):'sin gastos'],
@@ -680,7 +686,7 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
       const t=document.createElement('span'); t.className='track'; const b=document.createElement('b');
       b.style.width=(x.v/max*100)+'%'; b.style.background='var(--c-'+x.c+')'; t.appendChild(b);
       const a=document.createElement('span'); a.className='amt'; a.textContent=fmt(x.v); const sm=document.createElement('small'); sm.textContent=Math.round(x.v/T*100)+'%'; a.appendChild(sm);
-      const tipH='<b>'+esc(x.n)+'</b><br>'+({personal:'Uso personal',macro:'Macro',sueldo:'Sueldo'}[x.c])+' · '+fmt(x.v);
+      const tipH='<b>'+esc(x.n)+'</b><br>'+({personal:'Uso personal',macro:'Macro',sueldo:'Emprendimiento'}[x.c])+' · '+fmt(x.v);
       for(const el of [n,t,a]){ el.addEventListener('mousemove',e=>showTip(e,tipH)); el.addEventListener('mouseleave',hideTip); }
       hb.append(n,t,a);
     }
@@ -718,7 +724,7 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
         svg.appendChild(el('rect',{x,y:y-h,width:bw,height:Math.max(1,h-g),fill:'var(--c-'+c+')',rx:top?3:0})); y-=h; });
       const t=el('text',{x:L+slot*i+slot/2,y:H-8,'text-anchor':'middle'}); t.textContent=b.lab; svg.appendChild(t);
       const hit=el('rect',{x:L+slot*i,y:Tp,width:slot,height:ih,fill:'transparent'});
-      const tipH='<b>'+esc(b.full)+'</b><br>Uso personal: '+fmt(b.p)+'<br>Macro: '+fmt(b.m)+'<br>Sueldo: '+fmt(b.s)+'<br>Total: '+fmt(tot(b));
+      const tipH='<b>'+esc(b.full)+'</b><br>Uso personal: '+fmt(b.p)+'<br>Macro: '+fmt(b.m)+'<br>Emprendimiento: '+fmt(b.s)+'<br>Total: '+fmt(tot(b));
       hit.addEventListener('mousemove',e=>showTip(e,tipH)); hit.addEventListener('mouseleave',hideTip);
       svg.appendChild(hit);
     });
