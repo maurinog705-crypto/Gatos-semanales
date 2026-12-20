@@ -139,6 +139,7 @@ input,select{padding:9px 10px}
 .btn{padding:8px 14px}
 .remind{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;background:var(--accent-soft);font-size:.9rem;cursor:pointer}
 .remind input{width:18px;height:18px;accent-color:var(--accent);flex:none}
+.aviso{color:inherit;text-decoration:none;margin-bottom:14px}
 .remind.done{background:none;border:1px dashed var(--line);color:var(--muted);text-decoration:line-through}
 .bigin{background:none;border:0;border-bottom:1px dashed var(--line);border-radius:0;padding:0;width:100%;color:var(--accent);font-family:var(--mono)}
 .bigin:focus{border-bottom-color:var(--accent);outline:none}
@@ -188,6 +189,8 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
     <input type="file" id="archivo" accept=".xls,.xlsx,.csv" hidden>
     <span class="status" id="status">Cargando…</span>
   </div>
+
+  <a class="remind aviso view-main" id="fAviso" href="#h-fijos" hidden><span>Inicio de mes: cubrí los gastos fijos. Falta apartar <b id="fAvisoM"></b> →</span></a>
 
   <section class="panel rev view-main" id="rev" aria-labelledby="h-rev" hidden>
     <h2 id="h-rev">Por revisar <span class="pill debt" id="revN"></span><button class="btn primary ok" type="button" id="revAll" style="margin-left:auto">✓ Todos</button><button class="btn" type="button" id="revNone">× Todos</button></h2>
@@ -456,11 +459,14 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
   function renderMes(ws){
     const we=iso(addDays(parse(ws),6)), k='fijos-'+we.slice(0,7);
     $('pMes').hidden=!db || ws<'2026-12-30';
-    if(!db) return;
+    if(!db){ $('fAviso').hidden=true; return; }
     if(k!==mesKey){ mesKey=k; db.doc('config/'+k).onSnapshot(s=>{ if(mesKey!==k) return; mesData=(s.exists&&s.data())||{}; drawMes(); },()=>{}); }
     drawMes();
   }
-  function drawMes(){ const ok=mesData.ok||{}, done=!!(ok.subs&&ok.pelu); $('pMesChk').checked=done; $('pMes').classList.toggle('done',done); }
+  function drawMes(){ const ok=mesData.ok||{}, off=mesData.off||{}, done=!!(ok.subs&&ok.pelu); $('pMesChk').checked=done; $('pMes').classList.toggle('done',done);
+    // Banner for all monthly fixed expenses: shows until everything is apartado
+    let falta=0; for(const [,items] of FIJOS) for(const [id,,v] of items) if(!off[id]&&!ok[id]) falta+=v;
+    $('fAvisoM').textContent=fmt(falta); $('fAviso').hidden=!(mesKey>='fijos-2027-01'&&falta>0); }
   $('pMesChk').addEventListener('change',async e=>{
     const v=e.target.checked; mesData={ok:Object.assign({},mesData.ok,{subs:v,pelu:v}),off:mesData.off||{}}; drawMes();
     if(mesKey===fijosKey){ fijosOk=mesData.ok; drawFijos(); }
@@ -489,7 +495,7 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
     $('pLbl').textContent=split?'Te queda en MP':'Te queda';
     if(split){
       renderSemana(ws); renderMes(ws);
-    } else $('pMes').hidden=true;
+    } else { $('pMes').hidden=true; $('fAviso').hidden=true; }
     renderTable($('pRows'),p,split?PB:PAPA,'personal');
 
     // Macro: what papá owes, this week + unpaid from earlier weeks (kept until cobrado)
@@ -596,12 +602,12 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
   let fijosOk={}, fijosOff={}, fijosKey='', fijosUnsub=null;
   function renderFijos(){
     if(!db) return;
-    const mk='fijos-'+iso(cur).slice(0,7);
-    $('fMes').textContent=MESES_L[cur.getMonth()];
+    const wd=addDays(cur,6), mk='fijos-'+iso(wd).slice(0,7);
+    $('fMes').textContent=MESES_L[wd.getMonth()];
     if(db && mk!==fijosKey){ fijosKey=mk; db.doc('config/'+mk).onSnapshot(s=>{ if(fijosKey!==mk) return; fijosOk=(s.exists&&s.data().ok)||{}; fijosOff=(s.exists&&s.data().off)||{}; drawFijos(); },()=>{}); }
     drawFijos();
   }
-  async function saveFijos(){ try{ await db.doc('config/'+fijosKey).set({ok:fijosOk,off:fijosOff}); }catch(err){ setStatus('No se pudo guardar. Probá de nuevo.',true); } }
+  async function saveFijos(){ if(mesKey===fijosKey){ mesData={ok:fijosOk,off:fijosOff}; drawMes(); } try{ await db.doc('config/'+fijosKey).set({ok:fijosOk,off:fijosOff}); }catch(err){ setStatus('No se pudo guardar. Probá de nuevo.',true); } }
   function drawFijos(){
     const tb=$('fRows'); tb.textContent=''; let falta=0, t=0, nOff=0; const subs=[];
     for(const [g,all] of FIJOS){
@@ -614,7 +620,7 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
         const ok=!!fijosOk[id]; if(!ok) falta+=v;
         const tr=document.createElement('tr'); if(ok) tr.className='paid';
         tr.innerHTML='<td>'+esc(n)+'</td><td class="n amt">'+fmt(v)+'</td><td class="chk"><input type="checkbox" aria-label="Apartado"'+(ok?' checked':'')+'></td><td><button class="del" type="button" title="Quitar este mes" aria-label="Quitar">×</button></td>';
-        tr.querySelector('input').addEventListener('change',e=>{ fijosOk=Object.assign({},fijosOk,{[id]:e.target.checked}); drawFijos(); saveFijos(); if(mesKey===fijosKey){ mesData={ok:fijosOk,off:fijosOff}; drawMes(); } });
+        tr.querySelector('input').addEventListener('change',e=>{ fijosOk=Object.assign({},fijosOk,{[id]:e.target.checked}); drawFijos(); saveFijos(); });
         tr.querySelector('.del').addEventListener('click',()=>{ fijosOff=Object.assign({},fijosOff,{[id]:true}); drawFijos(); saveFijos(); });
         tb.appendChild(tr);
       }
