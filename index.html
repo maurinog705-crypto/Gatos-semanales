@@ -354,6 +354,8 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
 <script>
 (function(){
   // Weekly money from papá: 100.000, raised to 130.000 from the week of Wed 21/10/2026
+  // Weeks where ger set the MP starting money by hand
+  const MP_INICIO = {'2026-12-23':97000};
   const papa = ws => ws>='2026-10-21' ? 130000 : 100000;
   const $ = id => document.getElementById(id);
   const fmt = n => { const a=Math.abs(Math.round(n*100)/100), d=Number.isInteger(a)?0:2; return (n<0?'-':'') + '$' + a.toLocaleString('es-AR',{minimumFractionDigits:d,maximumFractionDigits:d}); };
@@ -484,7 +486,7 @@ form#fPersonal{grid-template-columns:9.5rem 1fr 7rem 4rem}
 
     // Personal. From week 2/12/2026: 130.000 = 123.250 personal (nafta incl.); subs 12.000 + pelu 15.000 go to reserves once a month (see renderMes)
     const p=rowsFor('personal',ws,we), PAPA=papa(ws), split=ws>='2026-12-02';
-    const SUBS=3000, PELU=ws>='2026-12-02'?3750:0, PB=split?PAPA-SUBS-PELU:PAPA;
+    const SUBS=3000, PELU=ws>='2026-12-02'?3750:0, PB=MP_INICIO[ws]??(split?PAPA-SUBS-PELU:PAPA);
     const pg=p.filter(m=>!m.cobrado).reduce((t,m)=>t+m.monto,0), pq=PB-pg;
     $('pSaldo').textContent=fmt(pq); $('pSaldo').className='big '+(pq<0?'neg':'pos');
     const meter=$('pMeter'); meter.classList.toggle('over',pq<0);
